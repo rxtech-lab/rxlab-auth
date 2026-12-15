@@ -72,7 +72,7 @@ export async function requireAuth(): Promise<SessionData> {
   if (!session.isLoggedIn || !session.userId) {
     throw new Error("Unauthorized");
   }
-  return session;
+  return { userId: session.userId, email: session.email, isLoggedIn: true };
 }
 
 export async function requireAdmin(): Promise<AdminSessionData> {
@@ -80,5 +80,5 @@ export async function requireAdmin(): Promise<AdminSessionData> {
   if (!session.isAdmin) {
     throw new Error("Unauthorized");
   }
-  return session;
+  return { isAdmin: true };
 }

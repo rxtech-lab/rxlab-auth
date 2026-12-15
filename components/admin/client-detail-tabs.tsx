@@ -136,7 +136,7 @@ export function ClientDetailTabs({
             <CardHeader>
               <CardTitle>Application Icon</CardTitle>
               <CardDescription>
-                Upload an icon for your application
+                This icon appears alongside your application name during sign-in, account selection, and consent.
               </CardDescription>
             </CardHeader>
             <CardContent>

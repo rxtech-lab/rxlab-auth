@@ -1,9 +1,10 @@
 "use client";
 
+import { ClientIcon } from "./client-icon";
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { motion } from "framer-motion";
-import { Loader2, CheckCircle, Shield } from "lucide-react";
+import { Loader2, CheckCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardHeader, CardContent, CardFooter } from "@/components/ui/card";
 import { approveConsent, denyConsent, type ConsentParams } from "@/actions/oauth/consent";
@@ -56,20 +57,8 @@ export function OAuthConsentCard({ client, scopes, params }: OAuthConsentCardPro
     >
       <Card>
         <CardHeader className="text-center space-y-4 pb-2">
-          <div className="flex justify-center">
-            {client.iconUrl ? (
-              <img
-                src={client.iconUrl}
-                alt={client.name}
-                className="w-20 h-20 rounded-2xl"
-              />
-            ) : (
-              <div className="w-20 h-20 rounded-2xl bg-primary/10 flex items-center justify-center">
-                <Shield className="w-10 h-10 text-primary" />
-              </div>
-            )}
-          </div>
-          <div className="space-y-1">
+          <ClientIcon client={client} />
+          <div className="space-y-1 [overflow-wrap:anywhere]">
             <h1 className="text-xl font-semibold">{client.name}</h1>
             <p className="text-[15px] text-muted-foreground">
               wants to access your account

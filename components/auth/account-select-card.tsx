@@ -1,5 +1,6 @@
 "use client";
 
+import { ClientIcon } from "./client-icon";
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { motion } from "framer-motion";
@@ -54,7 +55,8 @@ export function AccountSelectCard({
     >
       <Card>
         <CardHeader className="text-center space-y-4 pb-2">
-          <div className="space-y-1">
+          <ClientIcon client={client} />
+          <div className="space-y-1 [overflow-wrap:anywhere]">
             <h1 className="text-xl font-semibold">Choose an account</h1>
             <p className="text-[15px] text-muted-foreground">
               to continue to {client.name}

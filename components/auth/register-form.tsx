@@ -10,11 +10,14 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { register } from "@/actions/auth/register";
 
+import { ClientIcon, type ClientBrand } from "./client-icon";
+
 interface RegisterFormProps {
+  brand?: ClientBrand;
   whitelistOnly?: boolean;
 }
 
-export function RegisterForm({ whitelistOnly = false }: RegisterFormProps) {
+export function RegisterForm({ brand, whitelistOnly = false }: RegisterFormProps) {
   const router = useRouter();
   const searchParams = useSearchParams();
   const redirectTo = searchParams.get("redirect") || "/account";
@@ -69,7 +72,10 @@ export function RegisterForm({ whitelistOnly = false }: RegisterFormProps) {
       className="w-full max-w-sm space-y-8"
     >
       <div className="space-y-2 text-center">
-        <h1 className="text-3xl font-semibold tracking-tight">Create an account</h1>
+        {brand && <ClientIcon client={brand} />}
+        <h1 className="text-3xl font-semibold tracking-tight [overflow-wrap:anywhere]">
+          {brand ? `Create an account for ${brand.name}` : "Create an account"}
+        </h1>
         <p className="text-muted-foreground text-[15px]">
           Enter your details to get started
         </p>

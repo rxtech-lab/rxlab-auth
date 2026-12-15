@@ -20,7 +20,9 @@ const findClient = mock();
 const getSignUpStatusMock = mock();
 const getEnabledSocialProvidersMock = mock();
 
+const providers = await import("@/lib/auth/social/providers");
 mock.module("@/lib/auth/social/providers", () => ({
+  ...providers,
   getEnabledSocialProviders: getEnabledSocialProvidersMock,
 }));
 
