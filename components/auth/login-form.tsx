@@ -14,11 +14,14 @@ import { usePasskey } from "@/hooks/use-passkey";
 import type { SocialProviderDescriptor } from "@/lib/auth/social/providers";
 import { socialSigninErrorMessage } from "@/lib/auth/social/errors";
 
+import { ClientIcon, type ClientBrand } from "./client-icon";
+
 interface LoginFormProps {
+  brand?: ClientBrand;
   socialProviders?: SocialProviderDescriptor[];
   /**
    * Per-client gating from the page. Presentational only — see the comment in
-   * app/(auth)/login/page.tsx for where this is actually enforced.
+   * app/api/oauth/authorize/route.ts for where this is actually enforced.
    */
   passwordEnabled?: boolean;
   passkeyEnabled?: boolean;
@@ -65,6 +68,7 @@ function SocialProviderIcon({
 }
 
 export function LoginForm({
+  brand,
   socialProviders = [],
   passwordEnabled = true,
   passkeyEnabled = true,
@@ -124,9 +128,12 @@ export function LoginForm({
       className="w-full max-w-sm space-y-8"
     >
       <div className="space-y-2 text-center">
-        <h1 className="text-3xl font-semibold tracking-tight">Welcome back</h1>
+        {brand && <ClientIcon client={brand} />}
+        <h1 className="text-3xl font-semibold tracking-tight [overflow-wrap:anywhere]">
+          {brand ? `Sign in to ${brand.name}` : "Welcome back"}
+        </h1>
         <p className="text-muted-foreground text-[15px]">
-          Sign in to your account to continue
+          {brand ? "Use your account to continue" : "Sign in to your account to continue"}
         </p>
       </div>
 

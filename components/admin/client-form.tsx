@@ -254,6 +254,9 @@ export function ClientForm({ client }: ClientFormProps) {
 
       <div className="space-y-2">
         <Label htmlFor="name">Application Name *</Label>
+        <p className="text-sm text-muted-foreground">
+          Shown on the sign-in screen. Use the name your users recognize.
+        </p>
         <Input
           id="name"
           data-testid="client-name"

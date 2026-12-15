@@ -30,6 +30,7 @@ export async function GET(request: NextRequest) {
     client = {
       id: row.id,
       name: row.name,
+      iconUrl: row.iconUrl,
       signInPermission: row.signInPermission,
       signInMethods: parseSignInMethods(row.signInMethods),
     };

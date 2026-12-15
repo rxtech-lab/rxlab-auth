@@ -27,7 +27,9 @@ mock.module("@/lib/db", () => ({
   },
 }));
 
+const providers = await import("@/lib/auth/social/providers");
 mock.module("@/lib/auth/social/providers", () => ({
+  ...providers,
   getEnabledSocialProviders: getEnabledSocialProvidersMock,
 }));
 
@@ -39,6 +41,16 @@ function makeRequest(search: string = ""): Request {
 }
 
 describe("GET /api/auth/ui-schema/signin", () => {
+  test("pairs the configured icon with the client title", async () => {
+    const iconUrl = "https://example.com/icon.png";
+    findClient.mockResolvedValue({ ...FIRST_PARTY_CLIENT, iconUrl });
+    const res = await GET(makeRequest(`client_id=${FIRST_PARTY_CLIENT.id}`) as never);
+    expect(await res.json()).toMatchObject({
+      title: "Sign in to macOS Test App",
+      clientIconUrl: iconUrl,
+    });
+  });
+
   beforeEach(() => {
     findClient.mockReset();
     getEnabledSocialProvidersMock.mockReset();

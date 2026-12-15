@@ -1,4 +1,5 @@
 import { Suspense } from "react";
+import { clientPresentation } from "@/lib/oauth/client-presentation";
 import Link from "next/link";
 import { RegisterForm } from "@/components/auth/register-form";
 import { Loader2, UserX } from "lucide-react";
@@ -45,20 +46,22 @@ function SignUpDisabled() {
   );
 }
 
-async function RegisterContent() {
+async function RegisterContent({ redirect }: { redirect?: string }) {
   const status = await getSignUpStatus();
 
   if (status.isCompletelyDisabled) {
     return <SignUpDisabled />;
   }
 
-  return <RegisterForm whitelistOnly={!status.publicSignUpEnabled} />;
+  const client = await clientPresentation(redirect);
+  return <RegisterForm brand={client?.brand} whitelistOnly={!status.publicSignUpEnabled} />;
 }
 
-export default function RegisterPage() {
+export default async function RegisterPage({ searchParams }: { searchParams: Promise<{ redirect?: string }> }) {
+  const { redirect } = await searchParams;
   return (
     <Suspense fallback={<RegisterFormFallback />}>
-      <RegisterContent />
+      <RegisterContent redirect={redirect} />
     </Suspense>
   );
 }

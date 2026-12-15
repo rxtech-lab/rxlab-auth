@@ -61,6 +61,7 @@ export interface UiLink {
 export interface UiSchema {
   flow: Flow;
   title: string;
+  clientIconUrl?: string;
   submitLabel: string;
   fields: UiField[];
   supportedMethods: UiMethod[];
@@ -69,6 +70,7 @@ export interface UiSchema {
 }
 
 export interface OAuthClientLite {
+  iconUrl?: string | null;
   id: string;
   name: string;
   signInPermission: "all" | "none" | "whitelist";
@@ -179,6 +181,7 @@ export function buildSigninSchema(input: BuildSigninInput): UiSchema {
   return {
     flow: "signin",
     title,
+    ...(client?.iconUrl && { clientIconUrl: client.iconUrl }),
     submitLabel: "Sign in",
     fields: [emailField(), passwordField({ autocomplete: "current-password" })],
     supportedMethods: methods,
@@ -259,6 +262,7 @@ export function buildSignupSchema(input: BuildSignupInput): UiSchema {
   return {
     flow: "signup",
     title,
+    ...(client?.iconUrl && { clientIconUrl: client.iconUrl }),
     submitLabel: "Create account",
     fields: [
       emailField(),
