@@ -37,26 +37,29 @@ export function SessionProvider({
   const [user, setUser] = useState<SessionUser | null>(initialUser);
   const [isLoading, setIsLoading] = useState(!initialUser);
 
-  const refresh = async () => {
-    try {
-      setIsLoading(true);
-      const response = await fetch("/api/auth/session");
-      if (response.ok) {
+  // Only sets state inside promise callbacks, so it is safe to call from an effect.
+  const loadSession = () =>
+    fetch("/api/auth/session")
+      .then(async (response) => {
+        if (!response.ok) return null;
         const data = await response.json();
-        setUser(data.user || null);
-      } else {
-        setUser(null);
-      }
-    } catch {
-      setUser(null);
-    } finally {
-      setIsLoading(false);
-    }
+        return (data.user as SessionUser | undefined) || null;
+      })
+      .catch(() => null)
+      .then((nextUser) => {
+        setUser(nextUser);
+        setIsLoading(false);
+      });
+
+  const refresh = async () => {
+    setIsLoading(true);
+    await loadSession();
   };
 
   useEffect(() => {
+    // isLoading is initialised to true when there is no initialUser.
     if (!initialUser) {
-      refresh();
+      loadSession();
     }
   }, [initialUser]);
 
