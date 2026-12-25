@@ -1,19 +1,19 @@
 "use server";
 
+import { isLocalVerificationTest } from "@/lib/auth/test-mode";
 import { db } from "@/lib/db";
 import {
   users,
-  emailVerificationTokens,
   oauthClients,
   oauthClientUserRoles,
 } from "@/lib/db/schema";
 import { hashPassword } from "@/lib/auth/password";
 import { createSession } from "@/lib/auth/session";
-import { sendEmail } from "@/lib/email/resend";
-import {
-  getVerificationEmailHtml,
-  getVerificationEmailText,
-} from "@/lib/email/templates";
+import { verifyTurnstile } from "@/lib/auth/turnstile";
+import { headers } from "next/headers";
+import { startSignup } from "@/lib/auth/pending-signup";
+import { acceptsSignupEmail } from "@/lib/auth/signup-email";
+import { allowSignupAttempt } from "@/lib/auth/signup-rate";
 import { registerSchema, type RegisterInput } from "@/lib/validations/auth";
 import { generateAvatarSeed } from "@/lib/identicon/generate";
 import { checkSignUpAllowed } from "@/lib/settings/sign-up";
@@ -25,7 +25,7 @@ export interface RegisterResult {
   error?: string;
 }
 
-export async function register(input: RegisterInput): Promise<RegisterResult> {
+export async function register(input: RegisterInput, challenge?: string): Promise<RegisterResult> {
   // Validate input
   const parsed = registerSchema.safeParse(input);
   if (!parsed.success) {
@@ -36,6 +36,14 @@ export async function register(input: RegisterInput): Promise<RegisterResult> {
   }
 
   const { email, password, displayName, oauthClientId } = parsed.data;
+
+  if (!acceptsSignupEmail(email)) {
+    return { success: false, error: "Use a real email address without a + tag." };
+  }
+
+  if (!(await verifyTurnstile("signup", challenge))) {
+    return { success: false, error: "Please retry the security check." };
+  }
 
   // Check if sign-up is allowed
   const signUpCheck = await checkSignUpAllowed(email);
@@ -50,6 +58,9 @@ export async function register(input: RegisterInput): Promise<RegisterResult> {
   }
 
   try {
+    if (!(await allowSignupAttempt(await headers(), email))) {
+      return { success: false, error: "Too many attempts. Try again in 15 minutes." };
+    }
     // Check if user already exists
     const existingUser = await db.query.users.findFirst({
       where: eq(users.email, email.toLowerCase()),
@@ -76,7 +87,7 @@ export async function register(input: RegisterInput): Promise<RegisterResult> {
       : undefined;
 
     // Skip email verification in E2E test environment
-    if (process.env.E2E_SKIP_EMAIL_VERIFICATION === "true") {
+    if (isLocalVerificationTest()) {
       // Create user with email already verified
       await db.transaction(async (tx) => {
         await tx.insert(users).values({
@@ -107,52 +118,12 @@ export async function register(input: RegisterInput): Promise<RegisterResult> {
       return { success: true };
     }
 
-    // Generate verification token
-    const token = crypto.randomUUID();
-    const tokenId = crypto.randomUUID();
-    const expiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000); // 24 hours
-
-    // Wrap user creation, token creation, and email sending in a transaction
-    // If email fails to send, the transaction will rollback and no user will be created
-    await db.transaction(async (tx) => {
-      // Create user
-      await tx.insert(users).values({
-        id: userId,
-        email: email.toLowerCase(),
-        passwordHash,
-        displayName: displayName || email.split("@")[0],
-        avatarSeed,
-        emailVerified: false,
-        createdAt: now,
-        updatedAt: now,
-      });
-
-      if (oauthClient?.defaultRoleId) {
-        await tx.insert(oauthClientUserRoles).values({
-          id: crypto.randomUUID(),
-          clientId: oauthClient.id,
-          userId,
-          roleId: oauthClient.defaultRoleId,
-          createdAt: now,
-        });
-      }
-
-      // Create verification token
-      await tx.insert(emailVerificationTokens).values({
-        id: tokenId,
-        userId,
-        token,
-        expiresAt,
-        createdAt: now,
-      });
-
-      // Send verification email - if this throws, the transaction rolls back
-      await sendEmail({
-        to: email,
-        subject: "Verify your email address",
-        html: getVerificationEmailHtml(token),
-        text: getVerificationEmailText(token),
-      });
+    await startSignup({
+      userId,
+      email: email.toLowerCase(),
+      passwordHash,
+      displayName: displayName || email.split("@")[0],
+      clientId: oauthClient?.id,
     });
 
     return { success: true };
@@ -165,11 +136,11 @@ export async function register(input: RegisterInput): Promise<RegisterResult> {
   }
 }
 
-export async function registerAndRedirect(input: RegisterInput): Promise<void> {
-  const result = await register(input);
+export async function registerAndRedirect(input: RegisterInput, challenge?: string): Promise<void> {
+  const result = await register(input, challenge);
 
   if (result.success) {
-    if (process.env.E2E_SKIP_EMAIL_VERIFICATION === "true") {
+    if (isLocalVerificationTest()) {
       redirect("/account?setup=passkey");
     } else {
       redirect("/verify-email?sent=true");

@@ -52,6 +52,10 @@ export async function POST(request: NextRequest) {
       );
     }
 
+    if (!user.emailVerified && !user.email.endsWith("@phone.rxlab.local")) {
+      return NextResponse.json({ error: "Please verify your email first." }, { status: 403 });
+    }
+
     // Verify authentication response
     const verification = await verifyAuthenticationResponse({
       response: credential,

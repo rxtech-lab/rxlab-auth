@@ -1,28 +1,14 @@
 import { NextRequest, NextResponse } from "next/server";
-import { verifyRegistrationResponse } from "@simplewebauthn/server";
-import { eq } from "drizzle-orm";
-import { db } from "@/lib/db";
-import { users, passkeys, oauthClientUserRoles } from "@/lib/db/schema";
-import { getWebAuthnChallenge, deleteWebAuthnChallenge } from "@/lib/redis";
-import { rpID, expectedOrigins, base64UrlEncode } from "@/lib/webauthn/config";
-import { generateAvatarSeed } from "@/lib/identicon/generate";
+import type { RegistrationResponseJSON } from "@simplewebauthn/server";
+import { getWebAuthnChallenge } from "@/lib/redis";
+import { requestPasskeySignup } from "@/lib/oauth/passkey-signup";
 import { passkeyRegisterVerifyRequestSchema } from "@/lib/validations/oauth";
 import {
+  requireSignInMethod,
   validateClientRedirect,
   resolveRequestedScopes,
 } from "@/lib/oauth/native-client";
-import { issueOAuthTokenResponse } from "@/lib/oauth/issue-tokens";
 
-// POST /api/oauth/passkey/register/verify
-//
-// Native passkey registration completion: verifies the attestation against
-// the pending-user challenge from /options, creates the user + passkey, and
-// returns OAuth tokens. Mirrors /api/oauth/signup's E2E branch but uses a
-// passkey as the credential instead of a password.
-//
-// The user is created already-verified — the WebAuthn challenge proves the
-// caller controls a device, and there is no password to recover, so the
-// email-verification gate is unnecessary for this flow.
 export async function POST(request: NextRequest) {
   let body: unknown;
   try {
@@ -74,119 +60,17 @@ export async function POST(request: NextRequest) {
 
   const scopeCheck = resolveRequestedScopes(data.scope, client);
   if (!scopeCheck.ok) return scopeCheck.response;
-  const requestedScopes = scopeCheck.scopes;
+  const disabled = requireSignInMethod(client, "passkey");
+  if (disabled) return disabled;
 
-  // Re-check that the email wasn't taken between options and verify.
-  const existing = await db.query.users.findFirst({
-    where: eq(users.email, challengeData.pendingEmail),
+  return requestPasskeySignup({
+    sessionId: data.session_id,
+    challenge: challengeData.challenge,
+    userId: challengeData.userId,
+    clientId: client.id,
+    headers: request.headers,
+    credential: data.credential as RegistrationResponseJSON,
+    email: challengeData.pendingEmail,
+    displayName: challengeData.pendingDisplayName,
   });
-  if (existing) {
-    await deleteWebAuthnChallenge(data.session_id);
-    return NextResponse.json(
-      {
-        error: "user_exists",
-        error_description: "An account with this email already exists",
-      },
-      { status: 409 },
-    );
-  }
-
-  let verification;
-  try {
-    verification = await verifyRegistrationResponse({
-      response: data.credential as Parameters<
-        typeof verifyRegistrationResponse
-      >[0]["response"],
-      expectedChallenge: challengeData.challenge,
-      expectedOrigin: expectedOrigins,
-      expectedRPID: rpID,
-    });
-  } catch (error) {
-    console.error("Passkey register verify error:", error);
-    return NextResponse.json(
-      { error: "invalid_grant", error_description: "Verification failed" },
-      { status: 400 },
-    );
-  }
-
-  if (!verification.verified || !verification.registrationInfo) {
-    return NextResponse.json(
-      { error: "invalid_grant", error_description: "Verification failed" },
-      { status: 400 },
-    );
-  }
-
-  const {
-    credential: cred,
-    credentialDeviceType,
-    credentialBackedUp,
-  } = verification.registrationInfo;
-
-  const userId = challengeData.userId;
-  const email = challengeData.pendingEmail;
-  const displayName = challengeData.pendingDisplayName || email.split("@")[0];
-  const avatarSeed = generateAvatarSeed();
-  const now = new Date();
-
-  await db.transaction(async (tx) => {
-    await tx.insert(users).values({
-      id: userId,
-      email,
-      passwordHash: null,
-      displayName,
-      avatarSeed,
-      emailVerified: true,
-      createdAt: now,
-      updatedAt: now,
-    });
-
-    await tx.insert(passkeys).values({
-      id: cred.id,
-      userId,
-      name: "Passkey",
-      publicKey: base64UrlEncode(cred.publicKey),
-      counter: cred.counter,
-      deviceType: credentialDeviceType,
-      backedUp: credentialBackedUp,
-      transports:
-        (data.credential.response as { transports?: string[] }).transports &&
-        Array.isArray(
-          (data.credential.response as { transports?: string[] }).transports,
-        )
-          ? JSON.stringify(
-              (data.credential.response as { transports: string[] })
-                .transports,
-            )
-          : null,
-      createdAt: now,
-    });
-
-    if (client.defaultRoleId) {
-      await tx.insert(oauthClientUserRoles).values({
-        id: crypto.randomUUID(),
-        clientId: client.id,
-        userId,
-        roleId: client.defaultRoleId,
-        createdAt: now,
-      });
-    }
-  });
-
-  await deleteWebAuthnChallenge(data.session_id);
-
-  const tokenResponse = await issueOAuthTokenResponse({
-    user: {
-      id: userId,
-      email,
-      emailVerified: true,
-      displayName,
-      username: null,
-      avatarSeed,
-      avatarUrl: null,
-    },
-    client,
-    scopes: requestedScopes,
-  });
-
-  return NextResponse.json(tokenResponse, { status: 201 });
 }

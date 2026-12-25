@@ -1,5 +1,6 @@
 "use server";
 
+import { isLocalVerificationTest } from "@/lib/auth/test-mode";
 import { db } from "@/lib/db";
 import { users } from "@/lib/db/schema";
 import { verifyPassword } from "@/lib/auth/password";
@@ -57,7 +58,7 @@ export async function login(input: LoginInput): Promise<LoginResult> {
     }
 
     // Check email verification (skip in E2E)
-    if (!user.emailVerified && process.env.E2E_SKIP_EMAIL_VERIFICATION !== "true") {
+    if (!user.emailVerified && !isLocalVerificationTest()) {
       return {
         success: false,
         error: "Please verify your email address before logging in",

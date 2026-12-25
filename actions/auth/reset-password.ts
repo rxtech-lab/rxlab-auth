@@ -1,5 +1,6 @@
 "use server";
 
+import { isLocalVerificationTest } from "@/lib/auth/test-mode";
 import { db } from "@/lib/db";
 import { users, passwordResetTokens } from "@/lib/db/schema";
 import { hashPassword } from "@/lib/auth/password";
@@ -75,7 +76,7 @@ export async function requestPasswordReset(
     });
 
     // Return token in E2E mode for testing
-    if (process.env.E2E_SKIP_EMAIL_VERIFICATION === "true") {
+    if (isLocalVerificationTest()) {
       return { success: true, token };
     }
 

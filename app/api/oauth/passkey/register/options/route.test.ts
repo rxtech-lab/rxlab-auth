@@ -32,6 +32,7 @@ mock.module("@/lib/db", () => ({
 }));
 
 mock.module("@/lib/redis", () => ({
+  checkRateLimit: async () => ({ allowed: true }),
   storeWebAuthnChallenge: storeChallengeMock,
   getWebAuthnChallenge: mock(),
   deleteWebAuthnChallenge: mock(),
@@ -90,7 +91,7 @@ describe("POST /api/oauth/passkey/register/options", () => {
       makeRequest({
         client_id: VALID_CLIENT.id,
         redirect_uri: "rxauthswift://callback",
-        username: "new@example.com",
+        username: "new@rxlab.app",
       }) as never,
     );
     expect(res.status).toBe(200);
@@ -101,14 +102,14 @@ describe("POST /api/oauth/passkey/register/options", () => {
     expect(storedChallenge.redirectUri).toBe("rxauthswift://callback");
     expect(storedChallenge.clientId).toBe(VALID_CLIENT.id);
     expect(storedChallenge.type).toBe("native-registration");
-    expect(storedChallenge.pendingEmail).toBe("new@example.com");
+    expect(storedChallenge.pendingEmail).toBe("new@rxlab.app");
   });
 
   test("invalid_request: missing redirect_uri", async () => {
     const res = await POST(
       makeRequest({
         client_id: VALID_CLIENT.id,
-        username: "new@example.com",
+        username: "new@rxlab.app",
       }) as never,
     );
     expect(res.status).toBe(400);
@@ -120,7 +121,7 @@ describe("POST /api/oauth/passkey/register/options", () => {
       makeRequest({
         client_id: VALID_CLIENT.id,
         redirect_uri: "some://other-callback",
-        username: "new@example.com",
+        username: "new@rxlab.app",
       }) as never,
     );
     expect(res.status).toBe(400);
@@ -136,7 +137,7 @@ describe("POST /api/oauth/passkey/register/options", () => {
       makeRequest({
         client_id: "ghost",
         redirect_uri: "rxauthswift://callback",
-        username: "new@example.com",
+        username: "new@rxlab.app",
       }) as never,
     );
     expect(res.status).toBe(401);

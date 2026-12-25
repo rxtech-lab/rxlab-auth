@@ -10,6 +10,7 @@ import {
   requireSignInMethod,
   validateClientRedirect,
 } from "@/lib/oauth/native-client";
+import { allowSignupAttempt } from "@/lib/auth/signup-rate";
 import { checkSignUpAllowed } from "@/lib/settings/sign-up";
 
 // POST /api/oauth/passkey/account-creation/options
@@ -19,7 +20,7 @@ import { checkSignUpAllowed } from "@/lib/settings/sign-up";
 // know who is signing up. We mint a placeholder userId and return
 // WebAuthn registration options bound to it. The /verify step receives
 // the actual contact_identifier (email or phone) from the system sheet
-// and creates the user row.
+// and requests inbox confirmation.
 export async function POST(request: NextRequest) {
   let body: unknown;
   try {
@@ -51,6 +52,13 @@ export async function POST(request: NextRequest) {
 
   const passkeyDisabled = requireSignInMethod(clientCheck.client, "passkey");
   if (passkeyDisabled) return passkeyDisabled;
+
+  if (!(await allowSignupAttempt(request.headers))) {
+    return NextResponse.json(
+      { error: "rate_limited", error_description: "Too many attempts. Try again in 15 minutes." },
+      { status: 429 },
+    );
+  }
 
   // Global sign-up gate: respect the same disabled/whitelist controls as
   // the other native signup routes. checkSignUpAllowed only refuses when

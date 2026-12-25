@@ -153,29 +153,19 @@ export async function checkRateLimit(
   const redisKey = REDIS_KEYS.RATE_LIMIT(key);
   const now = Date.now();
 
-  // Get current count
-  const current = await redis.get<number>(redisKey);
-  const count = current ?? 0;
-
-  if (count >= maxAttempts) {
-    const ttl = await redis.ttl(redisKey);
-    return {
-      allowed: false,
-      remaining: 0,
-      resetAt: now + ttl * 1000,
-    };
-  }
-
-  // Increment and set expiry if new
-  if (count === 0) {
-    await redis.set(redisKey, 1, { ex: windowSeconds });
-  } else {
-    await redis.incr(redisKey);
-  }
-
+  // Count and set the fixed window atomically, even on concurrent first hits.
+  const [count, ttl] = await redis.eval<[number], [number, number]>(
+    `local n = redis.call("INCR", KEYS[1])
+     if n == 1 or redis.call("TTL", KEYS[1]) < 0 then
+       redis.call("EXPIRE", KEYS[1], ARGV[1])
+     end
+     return {n, redis.call("TTL", KEYS[1])}`,
+    [redisKey],
+    [windowSeconds],
+  );
   return {
-    allowed: true,
-    remaining: maxAttempts - count - 1,
-    resetAt: now + windowSeconds * 1000,
+    allowed: count <= maxAttempts,
+    remaining: Math.max(0, maxAttempts - count),
+    resetAt: now + ttl * 1000,
   };
 }

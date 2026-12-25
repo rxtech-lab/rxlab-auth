@@ -73,6 +73,11 @@ mock.module("@/lib/email/templates", () => ({
   getVerificationEmailText: () => "text",
 }));
 
+const startSignup = mock();
+const allowAttempt = mock();
+mock.module("@/lib/auth/pending-signup", () => ({ startSignup }));
+mock.module("@/lib/auth/signup-rate", () => ({ allowSignupAttempt: allowAttempt }));
+
 const { POST } = await import("./route");
 
 function makeRequest(body: Record<string, unknown>): Request {
@@ -85,6 +90,8 @@ function makeRequest(body: Record<string, unknown>): Request {
 
 describe("POST /api/oauth/signup", () => {
   beforeEach(() => {
+    startSignup.mockReset();
+    allowAttempt.mockResolvedValue(true);
     findClient.mockReset();
     findExistingUser.mockReset();
     checkSignUpAllowedMock.mockReset();
@@ -164,13 +171,13 @@ describe("POST /api/oauth/signup", () => {
     });
   });
 
-  test("non-E2E mode: creates unverified user, sends email, returns user_id", async () => {
+  test("non-E2E mode: defers creation until verified, returns user_id", async () => {
     process.env.E2E_SKIP_EMAIL_VERIFICATION = "false";
 
     const res = await POST(
       makeRequest({
         client_id: VALID_CLIENT.id,
-        username: "new@example.com",
+        username: "new@rxlab.app",
         password: "correct-horse",
       }) as never,
     );
@@ -178,11 +185,36 @@ describe("POST /api/oauth/signup", () => {
     expect(res.status).toBe(201);
     const body = await res.json();
     expect(body.email_verification_required).toBe(true);
-    expect(body.email).toBe("new@example.com");
+    expect(body.email).toBe("new@rxlab.app");
     expect(typeof body.user_id).toBe("string");
     expect(body.access_token).toBeUndefined();
-    expect(sendEmailMock).toHaveBeenCalled();
-    expect(transactionMock).toHaveBeenCalled();
+    expect(startSignup).toHaveBeenCalledWith(expect.objectContaining({
+      email: body.email, userId: body.user_id, passwordHash: "argon2-hash", clientId: VALID_CLIENT.id,
+    }));
+    expect(insertValues).not.toHaveBeenCalled();
+    expect(transactionMock).not.toHaveBeenCalled();
+  });
+
+  test("blocks aliases and fake domains before password hashing", async () => {
+    process.env.E2E_SKIP_EMAIL_VERIFICATION = "false";
+    for (const username of ["probe@example.com", "test+1@gmail.com", "user@sub.xn-ai.xyz"]) {
+      const res = await POST(makeRequest({
+        client_id: VALID_CLIENT.id, username, password: "correct-horse",
+      }) as never);
+      expect(res.status).toBe(400);
+    }
+    expect(hashPasswordMock).not.toHaveBeenCalled();
+    expect(startSignup).not.toHaveBeenCalled();
+  });
+
+  test("rate limited requests cannot send email", async () => {
+    allowAttempt.mockResolvedValue(false);
+    const res = await POST(makeRequest({
+      client_id: VALID_CLIENT.id, username: "new@rxlab.app", password: "correct-horse",
+    }) as never);
+    expect(res.status).toBe(429);
+    expect(hashPasswordMock).not.toHaveBeenCalled();
+    expect(startSignup).not.toHaveBeenCalled();
   });
 
   test("invalid_request: rejects malformed JSON body", async () => {

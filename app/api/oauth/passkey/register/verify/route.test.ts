@@ -18,7 +18,7 @@ const VALID_CLIENT = {
 };
 
 const PENDING_USER_ID = "pending-user-id";
-const PENDING_EMAIL = "newbie@example.com";
+const PENDING_EMAIL = "newbie@rxlab.app";
 
 const VALID_REDIRECT_URI = "rxauthswift://callback";
 
@@ -89,6 +89,14 @@ mock.module("@/lib/identicon/generate", () => ({
   generateIdenticonDataUrl: mock(),
 }));
 
+const startSignup = mock();
+mock.module("@/lib/auth/pending-signup", () => ({ startSignup }));
+mock.module("@/lib/auth/signup-rate", () => ({ allowSignupAttempt: async () => true }));
+
+mock.module("@/lib/settings/sign-up", () => ({
+  checkSignUpAllowed: async () => ({ allowed: true }),
+}));
+
 const { POST } = await import("./route");
 
 const VALID_BODY = {
@@ -120,6 +128,7 @@ function makeRequest(body: Record<string, unknown>): Request {
 
 describe("POST /api/oauth/passkey/register/verify", () => {
   beforeEach(() => {
+    startSignup.mockReset();
     findClient.mockReset();
     findExistingUser.mockReset();
     getChallengeMock.mockReset();
@@ -161,36 +170,32 @@ describe("POST /api/oauth/passkey/register/verify", () => {
     });
   });
 
-  test("happy path: creates user + passkey and returns tokens", async () => {
+  test("attestation alone creates no account, passkey, roles or tokens", async () => {
+    findClient.mockResolvedValue({ ...VALID_CLIENT, defaultRoleId: "member-role-id" });
     const res = await POST(makeRequest(VALID_BODY) as never);
-    expect(res.status).toBe(201);
+    expect(res.status).toBe(403);
     const body = await res.json();
-    expect(body.access_token).toBe("access-token-stub");
-    expect(body.refresh_token).toBe("refresh-token-stub");
-    expect(body.id_token).toBe("id-token-stub");
-    expect(body.token_type).toBe("Bearer");
-    expect(body.scope).toBe("openid read:email");
-    expect(transactionMock).toHaveBeenCalled();
-    // 2 tx inserts + 1 refresh-token insert from issueOAuthTokenResponse
-    expect(insertValues).toHaveBeenCalledTimes(3);
+    expect(body.email_verification_required).toBe(true);
+    expect(body.access_token).toBeUndefined();
+    expect(body.refresh_token).toBeUndefined();
+    expect(body.id_token).toBeUndefined();
+    expect(transactionMock).not.toHaveBeenCalled();
+    expect(insertValues).not.toHaveBeenCalled();
+    expect(startSignup.mock.calls[0][0]).toMatchObject({
+      email: "newbie@rxlab.app", userId: PENDING_USER_ID,
+      clientId: VALID_CLIENT.id, passkey: { id: "new-cred-id" },
+    });
     expect(deleteChallengeMock).toHaveBeenCalledWith("session-id");
   });
 
-  test("assigns the client's explicit default role in the creation transaction", async () => {
-    findClient.mockResolvedValue({
-      ...VALID_CLIENT,
-      defaultRoleId: "member-role-id",
-    });
-
-    const res = await POST(makeRequest(VALID_BODY) as never);
-
-    expect(res.status).toBe(201);
-    expect(insertValues).toHaveBeenCalledTimes(4);
-    expect(insertValues.mock.calls[2][0]).toMatchObject({
-      clientId: VALID_CLIENT.id,
-      userId: PENDING_USER_ID,
-      roleId: "member-role-id",
-    });
+  test("rejects tagged and reserved addresses before sending mail", async () => {
+    for (const email of ["probe@example.com", "user+suffix@gmail.com", "test@host.xn-ai.xyz"]) {
+      getChallengeMock.mockResolvedValue({ ...VALID_CHALLENGE, pendingEmail: email });
+      const res = await POST(makeRequest(VALID_BODY) as never);
+      expect(res.status).toBe(400);
+      expect(startSignup).not.toHaveBeenCalled();
+      expect(insertValues).not.toHaveBeenCalled();
+    }
   });
 
   test("invalid_client: rejects unknown client_id", async () => {

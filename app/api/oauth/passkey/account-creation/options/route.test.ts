@@ -30,6 +30,7 @@ mock.module("@/lib/db", () => ({
 }));
 
 mock.module("@/lib/redis", () => ({
+  checkRateLimit: async () => ({ allowed: true }),
   storeWebAuthnChallenge: storeChallengeMock,
   getWebAuthnChallenge: mock(),
   deleteWebAuthnChallenge: mock(),

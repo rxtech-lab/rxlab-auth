@@ -1,3 +1,4 @@
+import { isLocalVerificationTest } from "@/lib/auth/test-mode";
 import { NextRequest, NextResponse } from "next/server";
 import { requireSignInMethod } from "@/lib/oauth/native-client";
 import { db } from "@/lib/db";
@@ -549,7 +550,7 @@ async function handlePasswordGrant(
   // Enforce email verification (mirrors actions/auth/login.ts)
   if (
     !user.emailVerified &&
-    process.env.E2E_SKIP_EMAIL_VERIFICATION !== "true"
+    !isLocalVerificationTest()
   ) {
     return NextResponse.json(
       {

@@ -517,7 +517,7 @@ export function appleProfileFromClaims(
   // Apple omits `email` when the user previously revoked the app's access and
   // re-authorized without re-granting it. We can't create an account without
   // one, so surface the same error the other providers use.
-  if (!claims.email || claims.email_verified === false) {
+  if (!claims.email || claims.email_verified !== true) {
     throw new SocialProviderError("verified_email_required");
   }
 
