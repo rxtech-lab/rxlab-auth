@@ -1,3 +1,4 @@
+import { isLocalVerificationTest } from "@/lib/auth/test-mode";
 import { NextRequest, NextResponse } from "next/server";
 import { requireSignInMethod } from "@/lib/oauth/native-client";
 import { eq } from "drizzle-orm";
@@ -6,18 +7,15 @@ import {
   oauthClients,
   oauthClientUserRoles,
   users,
-  emailVerificationTokens,
 } from "@/lib/db/schema";
 import { hashPassword } from "@/lib/auth/password";
 import { issueOAuthTokenResponse } from "@/lib/oauth/issue-tokens";
 import { signupRequestSchema } from "@/lib/validations/oauth";
 import { checkSignUpAllowed } from "@/lib/settings/sign-up";
 import { generateAvatarSeed } from "@/lib/identicon/generate";
-import { sendEmail } from "@/lib/email/resend";
-import {
-  getVerificationEmailHtml,
-  getVerificationEmailText,
-} from "@/lib/email/templates";
+import { startSignup } from "@/lib/auth/pending-signup";
+import { acceptsSignupEmail } from "@/lib/auth/signup-email";
+import { allowSignupAttempt } from "@/lib/auth/signup-rate";
 
 // POST /api/oauth/signup
 //
@@ -27,7 +25,7 @@ import {
 // Two-mode response:
 //   * E2E_SKIP_EMAIL_VERIFICATION=true → user created verified + tokens issued
 //     immediately (shape matches POST /api/oauth/token).
-//   * otherwise → user created unverified, verification email sent, returns
+//   * otherwise → defer creation until inbox confirmation, returns
 //     { user_id, email, email_verification_required: true }.
 export async function POST(request: NextRequest) {
   let body: unknown;
@@ -103,6 +101,13 @@ export async function POST(request: NextRequest) {
     requestedScopes = allowedScopes;
   }
 
+  if (!acceptsSignupEmail(email)) {
+    return NextResponse.json(
+      { error: "invalid_request", error_description: "Use an email address without a + tag on a supported domain." },
+      { status: 400 },
+    );
+  }
+
   // Global / whitelist sign-up gate.
   const signUpCheck = await checkSignUpAllowed(email);
   if (!signUpCheck.allowed) {
@@ -115,6 +120,13 @@ export async function POST(request: NextRequest) {
             : "Sign-up is restricted. Your email is not on the approved list",
       },
       { status: 403 },
+    );
+  }
+
+  if (!(await allowSignupAttempt(request.headers, email))) {
+    return NextResponse.json(
+      { error: "rate_limited", error_description: "Too many attempts. Try again in 15 minutes." },
+      { status: 429 },
     );
   }
 
@@ -138,7 +150,7 @@ export async function POST(request: NextRequest) {
   const passwordHash = await hashPassword(data.password);
   const displayName = data.name || email.split("@")[0];
 
-  const e2eMode = process.env.E2E_SKIP_EMAIL_VERIFICATION === "true";
+  const e2eMode = isLocalVerificationTest();
 
   try {
     if (e2eMode) {
@@ -166,49 +178,7 @@ export async function POST(request: NextRequest) {
         }
       });
     } else {
-      // Production native flow: create unverified user + send verification email.
-      // Mirrors actions/auth/register.ts (the email-verification branch).
-      const token = crypto.randomUUID();
-      const tokenId = crypto.randomUUID();
-      const tokenExpiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000); // 24h
-
-      await db.transaction(async (tx) => {
-        await tx.insert(users).values({
-          id: userId,
-          email,
-          passwordHash,
-          displayName,
-          avatarSeed,
-          emailVerified: false,
-          createdAt: now,
-          updatedAt: now,
-        });
-
-        if (client.defaultRoleId) {
-          await tx.insert(oauthClientUserRoles).values({
-            id: crypto.randomUUID(),
-            clientId: client.id,
-            userId,
-            roleId: client.defaultRoleId,
-            createdAt: now,
-          });
-        }
-
-        await tx.insert(emailVerificationTokens).values({
-          id: tokenId,
-          userId,
-          token,
-          expiresAt: tokenExpiresAt,
-          createdAt: now,
-        });
-
-        await sendEmail({
-          to: email,
-          subject: "Verify your email address",
-          html: getVerificationEmailHtml(token),
-          text: getVerificationEmailText(token),
-        });
-      });
+      await startSignup({ userId, email, passwordHash, displayName, clientId: client.id });
 
       return NextResponse.json(
         {

@@ -1,3 +1,4 @@
+import { isLocalVerificationTest } from "@/lib/auth/test-mode";
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { passwordResetTokens, users } from "@/lib/db/schema";
@@ -6,7 +7,7 @@ import { eq, desc } from "drizzle-orm";
 // This endpoint is only available in E2E test mode
 export async function GET(request: NextRequest) {
   // Only allow in E2E mode
-  if (process.env.E2E_SKIP_EMAIL_VERIFICATION !== "true") {
+  if (!isLocalVerificationTest()) {
     return NextResponse.json(
       { error: "This endpoint is only available in E2E test mode" },
       { status: 403 }

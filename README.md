@@ -68,6 +68,10 @@ JWT_PUBLIC_KEY=your_jwt_public_key
 # Email
 RESEND_API_KEY=your_resend_api_key
 
+# Signup protection (use a managed widget on the NEXT_PUBLIC_APP_URL hostname)
+NEXT_PUBLIC_TURNSTILE_SITE_KEY=
+TURNSTILE_SECRET_KEY=
+
 # OAuth (optional)
 OAUTH_ISSUER_URL=your_oauth_issuer_url
 GITHUB_OAUTH_CLIENT_ID=your_github_oauth_client_id
@@ -92,6 +96,19 @@ WEBAUTHN_RP_NAME=RxLab Auth
 UPSTASH_REDIS_REST_URL=your_redis_url
 UPSTASH_REDIS_REST_TOKEN=your_redis_token
 ```
+
+Set both Turnstile keys before building to challenge registration, verification
+and resend on the web. Keep the secret server-side. Leaving both blank disables
+Turnstile. Supplying only one blocks those actions. The server checks the action
+and hostname with [Cloudflare Siteverify](https://developers.cloudflare.com/turnstile/get-started/server-side-validation/).
+
+Password and passkey signups wait for inbox confirmation. Redis holds the sealed
+pending registration for 24 hours. Keep `SESSION_SECRET` stable across instances.
+Password clients receive `email_verification_required: true`. Passkey registration
+returns HTTP 403 with OAuth error `email_verification_required` after sending the
+link. Display the message and let the user sign in with their passkey after
+confirming. Phone-only registration is unavailable. Native signup requests are
+rate limited and use the shared web confirmation page for Turnstile.
 
 Register these provider callback URLs, using the same origin as
 `OAUTH_ISSUER_URL`:

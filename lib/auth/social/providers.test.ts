@@ -257,6 +257,12 @@ describe("appleProfileFromClaims", () => {
     ).toThrow(SocialProviderError);
   });
 
+  test("rejects Apple claims missing verification", () => {
+    expect(() => appleProfileFromClaims({
+      sub: "001234.abcdef", email: "person@example.com",
+    })).toThrow(SocialProviderError);
+  });
+
   test("rejects claims Apple marked unverified", () => {
     expect(() =>
       appleProfileFromClaims({

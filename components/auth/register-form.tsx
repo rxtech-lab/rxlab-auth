@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useTransition } from "react";
+import { useTurnstile } from "./turnstile";
 import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { motion } from "framer-motion";
@@ -18,6 +19,7 @@ interface RegisterFormProps {
 }
 
 export function RegisterForm({ brand, whitelistOnly = false }: RegisterFormProps) {
+  const check = useTurnstile("signup");
   const router = useRouter();
   const searchParams = useSearchParams();
   const redirectTo = searchParams.get("redirect") || "/account";
@@ -50,7 +52,7 @@ export function RegisterForm({ brand, whitelistOnly = false }: RegisterFormProps
         password,
         displayName: displayName || undefined,
         oauthClientId,
-      });
+      }, check.token);
       if (result.success) {
         if (process.env.NEXT_PUBLIC_E2E_SKIP_EMAIL_VERIFICATION === "true") {
           const target = redirectTo === "/account" ? "/account?setup=passkey" : redirectTo;
@@ -59,6 +61,7 @@ export function RegisterForm({ brand, whitelistOnly = false }: RegisterFormProps
           router.push("/verify-email?sent=true");
         }
       } else {
+        check.reset();
         setError(result.error || "Registration failed");
       }
     });
@@ -66,7 +69,7 @@ export function RegisterForm({ brand, whitelistOnly = false }: RegisterFormProps
 
   return (
     <motion.div
-      initial={{ opacity: 0, y: 20 }}
+      initial={false}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.5, ease: [0.25, 0.46, 0.45, 0.94] }}
       className="w-full max-w-sm space-y-8"
@@ -141,7 +144,8 @@ export function RegisterForm({ brand, whitelistOnly = false }: RegisterFormProps
           </p>
         </div>
 
-        <Button type="submit" className="w-full" disabled={isPending}>
+        {check.widget}
+        <Button type="submit" className="w-full" disabled={isPending || !check.ready}>
           {isPending ? (
             <>
               <Loader2 className="size-4 animate-spin" />

@@ -8,6 +8,7 @@ import {
 } from "@/lib/db/schema";
 import type { SocialProfile } from "@/lib/auth/social/providers";
 import { generateAvatarSeed } from "@/lib/identicon/generate";
+import { acceptsSignupEmail, gmailAlreadyRegistered } from "@/lib/auth/signup-email";
 import { checkSignUpAllowed } from "@/lib/settings/sign-up";
 import { getOAuthClientIdFromRedirect } from "@/lib/auth/social/oauth-context";
 
@@ -96,6 +97,7 @@ export async function getSocialSigninIntent(
     };
   }
 
+  if (!acceptsSignupEmail(profile.email)) throw new SocialAccountError("signup_disabled");
   const signUpCheck = await checkSignUpAllowed(profile.email);
   if (!signUpCheck.allowed) {
     throw new SocialAccountError(
@@ -159,6 +161,9 @@ export async function completeSocialSignin(input: {
 
   await db.transaction(async (tx) => {
     if (!existingUser) {
+      if (await gmailAlreadyRegistered(tx, profile.email)) {
+        throw new SocialAccountError("account_conflict");
+      }
       await tx.insert(users).values({
         id: userId,
         email: profile.email,

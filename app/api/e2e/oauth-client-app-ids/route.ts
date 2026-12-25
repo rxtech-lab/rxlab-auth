@@ -1,3 +1,4 @@
+import { isLocalVerificationTest } from "@/lib/auth/test-mode";
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { oauthClientAppIds, oauthClients } from "@/lib/db/schema";
@@ -7,7 +8,7 @@ import { eq } from "drizzle-orm";
 // Mirrors the pattern in app/api/e2e/password-reset-token/route.ts.
 
 function e2eGuard() {
-  if (process.env.E2E_SKIP_EMAIL_VERIFICATION !== "true") {
+  if (!isLocalVerificationTest()) {
     return NextResponse.json(
       { error: "This endpoint is only available in E2E test mode" },
       { status: 403 }

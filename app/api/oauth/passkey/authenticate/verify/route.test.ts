@@ -165,6 +165,13 @@ describe("POST /api/oauth/passkey/authenticate/verify", () => {
     updateSet.mockReturnValue({ where: () => Promise.resolve() });
   });
 
+  test("unverified email accounts cannot sign in with a passkey", async () => {
+    findUser.mockResolvedValue({ ...VALID_USER, emailVerified: false });
+    const res = await POST(makeRequest(VALID_BODY) as never);
+    expect(res.status).toBe(403);
+    expect((await res.json()).error).toBe("email_verification_required");
+  });
+
   test("happy path: issues tokens matching /api/oauth/token shape", async () => {
     const res = await POST(makeRequest(VALID_BODY) as never);
     expect(res.status).toBe(200);

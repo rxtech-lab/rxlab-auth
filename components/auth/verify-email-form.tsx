@@ -1,6 +1,7 @@
 "use client";
 
-import { useState, useEffect, useTransition } from "react";
+import { useState, useTransition } from "react";
+import { useTurnstile } from "./turnstile";
 import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { motion } from "framer-motion";
@@ -14,6 +15,7 @@ export function VerifyEmailForm() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const token = searchParams.get("token");
+  const check = useTurnstile(token ? "verify_email" : "resend");
   const sent = searchParams.get("sent") === "true";
   const resend = searchParams.get("resend") === "true";
 
@@ -23,11 +25,13 @@ export function VerifyEmailForm() {
   const [resendSuccess, setResendSuccess] = useState(sent);
   const [isPending, startTransition] = useTransition();
 
-  // Auto-verify if token is present
-  useEffect(() => {
+  // Opening a link (including by a mail scanner) must not activate credentials.
+  const handleVerify = () => {
     if (token) {
+      setError(null);
       startTransition(async () => {
-        const result = await verifyEmail(token);
+        const result = await verifyEmail(token, check.token);
+        check.reset();
         if (result.success) {
           setSuccess(true);
           setTimeout(() => router.push("/account"), 2000);
@@ -36,7 +40,7 @@ export function VerifyEmailForm() {
         }
       });
     }
-  }, [token, router]);
+  };
 
   const handleResend = (e: React.FormEvent) => {
     e.preventDefault();
@@ -44,7 +48,8 @@ export function VerifyEmailForm() {
     setResendSuccess(false);
 
     startTransition(async () => {
-      const result = await resendVerificationEmail(email);
+      const result = await resendVerificationEmail(email, check.token);
+      check.reset();
       if (result.success) {
         setResendSuccess(true);
       } else {
@@ -56,7 +61,7 @@ export function VerifyEmailForm() {
   if (success) {
     return (
       <motion.div
-        initial={{ opacity: 0, y: 20 }}
+        initial={false}
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.5, ease: [0.25, 0.46, 0.45, 0.94] }}
         className="w-full max-w-sm space-y-6 text-center"
@@ -82,7 +87,7 @@ export function VerifyEmailForm() {
   if (token) {
     return (
       <motion.div
-        initial={{ opacity: 0, y: 20 }}
+        initial={false}
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.5, ease: [0.25, 0.46, 0.45, 0.94] }}
         className="w-full max-w-sm space-y-6 text-center"
@@ -92,25 +97,27 @@ export function VerifyEmailForm() {
             <Loader2 className="size-8 animate-spin mx-auto text-muted-foreground" />
             <p className="text-muted-foreground">Verifying your email...</p>
           </>
-        ) : error ? (
+        ) : (
           <>
-            <div className="bg-destructive/10 text-destructive text-sm rounded-xl p-3.5">
-              {error}
-            </div>
-            <Link href="/login">
-              <Button variant="outline" className="w-full">
-                Back to login
-              </Button>
-            </Link>
+            <Mail className="size-8 mx-auto text-primary" />
+            <h1 className="text-3xl font-semibold tracking-tight">Confirm your email</h1>
+            <p className="text-muted-foreground text-[15px]">
+              Only confirm if you started this signup. If you didn’t, close this page.
+            </p>
+            {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
+            {check.widget}
+            <Button className="w-full" onClick={handleVerify} disabled={!check.ready}>
+              Confirm email
+            </Button>
           </>
-        ) : null}
+        )}
       </motion.div>
     );
   }
 
   return (
     <motion.div
-      initial={{ opacity: 0, y: 20 }}
+      initial={false}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.5, ease: [0.25, 0.46, 0.45, 0.94] }}
       className="w-full max-w-sm space-y-8"
@@ -164,7 +171,8 @@ export function VerifyEmailForm() {
             />
           </div>
 
-          <Button type="submit" className="w-full" disabled={isPending}>
+          {check.widget}
+          <Button type="submit" className="w-full" disabled={isPending || !check.ready}>
             {isPending ? (
               <>
                 <Loader2 className="size-4 animate-spin" />

@@ -1,3 +1,4 @@
+import { isLocalVerificationTest } from "@/lib/auth/test-mode";
 import { Resend } from "resend";
 
 export const resend = new Resend(process.env.RESEND_API_KEY);
@@ -12,7 +13,7 @@ export interface SendEmailOptions {
 }
 
 export async function sendEmail({ to, subject, html, text }: SendEmailOptions) {
-  if (process.env.E2E_SKIP_EMAIL_VERIFICATION === "true") {
+  if (isLocalVerificationTest()) {
     return;
   }
 

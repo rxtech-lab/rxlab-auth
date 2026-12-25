@@ -1,3 +1,4 @@
+import { acceptsSignupEmail } from "@/lib/auth/signup-email";
 import { NextRequest, NextResponse } from "next/server";
 import { generateRegistrationOptions } from "@simplewebauthn/server";
 import { eq } from "drizzle-orm";
@@ -13,14 +14,15 @@ import {
   requireSignInMethod,
   validateClientRedirect,
 } from "@/lib/oauth/native-client";
+import { allowSignupAttempt } from "@/lib/auth/signup-rate";
 import { checkSignUpAllowed } from "@/lib/settings/sign-up";
 
 // POST /api/oauth/passkey/register/options
 //
 // Native passkey registration: returns WebAuthn registration options for a
 // new user, plus a session id that ties this challenge to the pending
-// signup. The user row is NOT created here — that happens in /verify after
-// the attestation is verified.
+// signup. The user row is NOT created here — that happens after
+// both attestation and inbox verification.
 export async function POST(request: NextRequest) {
   let body: unknown;
   try {
@@ -53,7 +55,21 @@ export async function POST(request: NextRequest) {
   const passkeyDisabled = requireSignInMethod(clientCheck.client, "passkey");
   if (passkeyDisabled) return passkeyDisabled;
 
+  if (!(await allowSignupAttempt(request.headers))) {
+    return NextResponse.json(
+      { error: "rate_limited", error_description: "Too many attempts. Try again in 15 minutes." },
+      { status: 429 },
+    );
+  }
+
   const email = data.username.toLowerCase();
+
+  if (!acceptsSignupEmail(email)) {
+    return NextResponse.json(
+      { error: "invalid_request", error_description: "Use an email address without a + tag on a supported domain." },
+      { status: 400 },
+    );
+  }
 
   const signUpCheck = await checkSignUpAllowed(email);
   if (!signUpCheck.allowed) {
