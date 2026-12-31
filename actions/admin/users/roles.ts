@@ -1,11 +1,7 @@
 "use server";
 
 import { db } from "@/lib/db";
-import {
-  oauthClientRoles,
-  oauthClientUserRoles,
-  users,
-} from "@/lib/db/schema";
+import { oauthClientRoles, oauthClientUserRoles, users } from "@/lib/db/schema";
 import { requireAdmin } from "@/lib/auth/session";
 import {
   setUserRolesSchema,
@@ -32,7 +28,7 @@ export interface SetUserRolesResult {
 }
 
 export async function getUserRoleAssignments(
-  userId: string
+  userId: string,
 ): Promise<GetUserRolesResult> {
   try {
     await requireAdmin();
@@ -63,7 +59,7 @@ export async function getUserRoleAssignments(
 }
 
 export async function setUserRoleAssignments(
-  input: SetUserRolesInput
+  input: SetUserRolesInput,
 ): Promise<SetUserRolesResult> {
   try {
     await requireAdmin();
@@ -91,7 +87,7 @@ export async function setUserRoleAssignments(
       roleIds: Array.from(new Set(assignment.roleIds)),
     }));
     const requestedRoleIds = normalizedAssignments.flatMap(
-      (assignment) => assignment.roleIds
+      (assignment) => assignment.roleIds,
     );
 
     if (requestedRoleIds.length > 0) {
@@ -125,7 +121,7 @@ export async function setUserRoleAssignments(
           userId,
           roleId,
           createdAt: new Date(),
-        }))
+        })),
       );
 
       if (rows.length > 0) {
@@ -134,6 +130,7 @@ export async function setUserRoleAssignments(
     });
 
     revalidatePath("/admin/dashboard/users");
+    revalidatePath(`/admin/dashboard/users/${userId}`);
 
     return { success: true, data: normalizedAssignments };
   } catch (error) {

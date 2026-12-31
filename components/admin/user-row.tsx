@@ -31,7 +31,17 @@ import {
 import { adminResendVerificationEmail } from "@/actions/admin/users/resend-verification";
 import { adminSendPasswordReset } from "@/actions/admin/users/send-password-reset";
 import { toggleUserVerified } from "@/actions/admin/users/toggle-verified";
-import type { User } from "@/lib/db/schema";
+import type { User as DbUser } from "@/lib/db/schema";
+export type User = Pick<
+  DbUser,
+  | "id"
+  | "email"
+  | "username"
+  | "displayName"
+  | "emailVerified"
+  | "createdAt"
+  | "deletionScheduledAt"
+>;
 
 interface UserRowProps {
   user: User;
@@ -51,13 +61,15 @@ export function UserRow({
   const [success, setSuccess] = useState<string | null>(null);
   const [isVerified, setIsVerified] = useState(user.emailVerified);
   const [scheduledAt, setScheduledAt] = useState<string | null>(
-    user.deletionScheduledAt ? new Date(user.deletionScheduledAt).toISOString() : null
+    user.deletionScheduledAt
+      ? new Date(user.deletionScheduledAt).toISOString()
+      : null,
   );
 
   const handleResendVerification = () => {
     if (
       !confirm(
-        `Send verification email to "${user.email}"?\n\nThis will invalidate any existing verification link.`
+        `Send verification email to "${user.email}"?\n\nThis will invalidate any existing verification link.`,
       )
     )
       return;
@@ -79,7 +91,7 @@ export function UserRow({
   const handleSendPasswordReset = () => {
     if (
       !confirm(
-        `Send password reset email to "${user.email}"?\n\nThis will invalidate any existing reset link.`
+        `Send password reset email to "${user.email}"?\n\nThis will invalidate any existing reset link.`,
       )
     )
       return;
@@ -101,7 +113,7 @@ export function UserRow({
   const handleScheduleDeletion = () => {
     if (
       !confirm(
-        `Schedule "${user.email}" for deletion?\n\nThe account stays usable during the grace period and the deletion can be cancelled until it elapses.`
+        `Schedule "${user.email}" for deletion?\n\nThe account stays usable during the grace period and the deletion can be cancelled until it elapses.`,
       )
     )
       return;
@@ -138,7 +150,7 @@ export function UserRow({
   const handleDelete = () => {
     if (
       !confirm(
-        `Delete user "${user.email}" immediately?\n\nThis skips the grace period and cannot be undone.`
+        `Delete user "${user.email}" immediately?\n\nThis skips the grace period and cannot be undone.`,
       )
     )
       return;
@@ -159,7 +171,7 @@ export function UserRow({
     const action = isVerified ? "unverify" : "verify";
     if (
       !confirm(
-        `${action === "verify" ? "Mark" : "Unmark"} "${user.email}" as verified?`
+        `${action === "verify" ? "Mark" : "Unmark"} "${user.email}" as verified?`,
       )
     )
       return;
@@ -174,7 +186,7 @@ export function UserRow({
         setIsVerified(newStatus);
         onVerificationChanged?.(user.id, newStatus);
         setSuccess(
-          `User ${newStatus ? "marked as verified" : "unmarked as verified"}`
+          `User ${newStatus ? "marked as verified" : "unmarked as verified"}`,
         );
         setTimeout(() => setSuccess(null), 3000);
       } else {
@@ -192,10 +204,11 @@ export function UserRow({
         <motion.div
           initial={{ opacity: 0, height: 0 }}
           animate={{ opacity: 1, height: "auto" }}
-          className={`text-sm px-4 py-2 ${error
+          className={`text-sm px-4 py-2 ${
+            error
               ? "bg-destructive/10 text-destructive"
               : "bg-green-50 dark:bg-green-900/20 text-green-800 dark:text-green-200"
-            }`}
+          }`}
         >
           {error || success}
         </motion.div>

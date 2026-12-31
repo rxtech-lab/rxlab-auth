@@ -87,7 +87,32 @@ test.describe("Clients Pagination", () => {
     // Client list should be visible with actual client data (not empty state)
     await expect(page.getByTestId("client-list")).toBeVisible();
     await expect(
-      page.getByText("No OAuth clients registered yet.")
+      page.getByText("No OAuth clients registered yet."),
     ).not.toBeVisible();
   });
+});
+
+test("client search filters before pagination and keeps the query on navigation", async ({
+  page,
+}) => {
+  await adminLogin(page);
+  const q = "Filter " + Date.now();
+  for (const name of [q + " A", q + " B", "Unrelated"]) {
+    await createOAuthClient(page, {
+      name,
+      redirectUri: "http://localhost:3001/callback",
+      clientType: "public",
+    });
+  }
+  await page.goto("/admin/dashboard/clients?page=2&pageSize=1");
+  await page.getByTestId("client-search-input").fill(q);
+  await page.getByRole("button", { name: "Search", exact: true }).click();
+  await expect(page.getByTestId("page-info")).toHaveText("Page 1 of 2");
+  await expect(page.getByText(q + " B")).toBeVisible();
+  await page.getByTestId("next-page").click();
+  await expect(page.getByTestId("page-info")).toHaveText("Page 2 of 2");
+  await expect(page.getByText(q + " A")).toBeVisible();
+  await expect(page.getByTestId("client-search-input")).toHaveValue(q);
+  await page.getByRole("link", { name: "Clear", exact: true }).click();
+  await expect(page.getByTestId("client-search-input")).toHaveValue("");
 });

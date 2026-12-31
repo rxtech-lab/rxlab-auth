@@ -45,17 +45,20 @@ export async function listOAuthClients(params: {
         ilike(oauthClients.description, keywordPattern),
       )
     : undefined;
-  const whereCondition =
-    accessCondition && keywordCondition
-      ? and(accessCondition, keywordCondition)
-      : accessCondition || keywordCondition;
-
-  const countQuery = db.select({ count: count() }).from(oauthClients);
-  const [{ count: totalCount }] = whereCondition
-    ? await countQuery.where(whereCondition)
-    : await countQuery;
-
-  const clientQuery = db
+  // Count and fetch from the same authorized, filtered set.
+  const whereCondition = and(accessCondition, keywordCondition);
+  const [{ count: totalCount }] = await db
+    .select({ count: count() })
+    .from(oauthClients)
+    .where(whereCondition);
+  const pagination = {
+    page,
+    pageSize,
+    totalCount,
+    totalPages: Math.ceil(totalCount / pageSize),
+  };
+  if (page > pagination.totalPages) return { clients: [], pagination };
+  const clients = await db
     .select({
       id: oauthClients.id,
       name: oauthClients.name,
@@ -66,23 +69,11 @@ export async function listOAuthClients(params: {
       createdAt: oauthClients.createdAt,
       updatedAt: oauthClients.updatedAt,
     })
-    .from(oauthClients);
-
-  const orderedQuery = whereCondition
-    ? clientQuery.where(whereCondition)
-    : clientQuery;
-  const clients = await orderedQuery
+    .from(oauthClients)
+    .where(whereCondition)
     .orderBy(desc(oauthClients.createdAt), desc(oauthClients.id))
     .limit(pageSize)
     .offset((page - 1) * pageSize);
 
-  return {
-    clients,
-    pagination: {
-      page,
-      pageSize,
-      totalCount,
-      totalPages: Math.ceil(totalCount / pageSize),
-    },
-  };
+  return { clients, pagination };
 }

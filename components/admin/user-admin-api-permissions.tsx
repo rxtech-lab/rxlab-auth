@@ -1,196 +1,204 @@
 "use client";
-
-import { KeyRound, ListFilter } from "lucide-react";
-import { Button } from "@/components/ui/button";
+import { useState, useTransition } from "react";
 import {
-  DropdownMenu,
-  DropdownMenuCheckboxItem,
-  DropdownMenuContent,
-  DropdownMenuGroup,
-  DropdownMenuLabel,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
-import { Label } from "@/components/ui/label";
-import { Switch } from "@/components/ui/switch";
+  Alert,
+  Autocomplete,
+  Box,
+  Button,
+  Card,
+  Checkbox,
+  Stack,
+  TextField,
+  Typography,
+} from "@mui/material";
+import { updateUser } from "@/actions/admin/users/update";
 import {
-  READ_OAUTH_CLIENTS_PERMISSION,
-  READ_USERS_PERMISSION,
-  type ReadOAuthClientsPermissionSelection,
+  READ_OAUTH_CLIENTS_PERMISSION as oauth,
+  READ_USERS_PERMISSION as users,
+  buildReadOAuthClientsPermissions,
+  buildReadUsersPermissions,
+  getReadOAuthClientsSelection,
+  getReadUsersPermissionEnabled,
 } from "@/lib/admin-api/permissions";
 
-interface OAuthClientOption {
-  id: string;
-  name: string;
-}
-
-interface UserAdminApiPermissionsProps {
-  clients: OAuthClientOption[];
-  oauthClientsValue: ReadOAuthClientsPermissionSelection;
-  readUsersEnabled: boolean;
-  disabled?: boolean;
-  onOAuthClientsChange: (value: ReadOAuthClientsPermissionSelection) => void;
-  onReadUsersChange: (enabled: boolean) => void;
-}
+type Client = { id: string; name: string };
+const options = [oauth, users];
 
 export function UserAdminApiPermissions({
   clients,
-  oauthClientsValue,
-  readUsersEnabled,
-  disabled = false,
-  onOAuthClientsChange,
-  onReadUsersChange,
-}: UserAdminApiPermissionsProps) {
-  const setClientSelected = (clientId: string, selected: boolean) => {
-    const clientIds = selected
-      ? [...oauthClientsValue.clientIds, clientId]
-      : oauthClientsValue.clientIds.filter((id) => id !== clientId);
-
-    onOAuthClientsChange({
-      ...oauthClientsValue,
-      clientIds: Array.from(new Set(clientIds)),
+  userId,
+  stored,
+}: {
+  clients: Client[];
+  userId: string;
+  stored: string;
+}) {
+  const [access, setAccess] = useState(() =>
+    getReadOAuthClientsSelection(stored),
+  );
+  const [readUsers, setReadUsers] = useState(() =>
+    getReadUsersPermissionEnabled(stored),
+  );
+  const [pending, start] = useTransition();
+  const [feedback, setFeedback] = useState<{
+    success: boolean;
+    message: string;
+  }>();
+  const selected = options.filter((p) =>
+    p === oauth ? access.enabled : readUsers,
+  );
+  const scoped = access.enabled && access.scope === "selected";
+  const invalid = scoped && !access.clientIds.length;
+  const byId = new Map(clients.map((c) => [c.id, c]));
+  function save() {
+    if (invalid) return;
+    setFeedback(undefined);
+    start(async () => {
+      try {
+        const result = await updateUser(userId, {
+          adminApiPermissions: [
+            ...buildReadOAuthClientsPermissions(access),
+            ...buildReadUsersPermissions(readUsers),
+          ],
+        });
+        setFeedback({
+          success: result.success,
+          message: result.success
+            ? "Permissions saved"
+            : result.error || "Failed to save permissions",
+        });
+      } catch {
+        setFeedback({ success: false, message: "Failed to save permissions" });
+      }
     });
-  };
-
-  const selectedClientNames = clients
-    .filter((client) => oauthClientsValue.clientIds.includes(client.id))
-    .map((client) => client.name);
-
+  }
   return (
-    <div className="space-y-4 border-t pt-4" data-testid="admin-api-permissions">
-      <div className="flex items-center gap-2">
-        <KeyRound className="size-4 text-muted-foreground" />
-        <h3 className="text-sm font-medium">Admin API Permissions</h3>
-      </div>
-
-      <div className="space-y-3 rounded-lg border p-3">
-        <div className="flex items-start justify-between gap-4">
-          <div className="space-y-1">
-            <Label htmlFor="read-oauth-clients-permission">
-              {READ_OAUTH_CLIENTS_PERMISSION.title}
-            </Label>
-            <p className="text-xs text-muted-foreground">
-              {READ_OAUTH_CLIENTS_PERMISSION.description}
-            </p>
-            <code className="block text-xs text-muted-foreground">
-              {READ_OAUTH_CLIENTS_PERMISSION.key}
-            </code>
-          </div>
-          <Switch
-            id="read-oauth-clients-permission"
-            checked={oauthClientsValue.enabled}
-            onCheckedChange={(enabled) =>
-              onOAuthClientsChange({ ...oauthClientsValue, enabled })
-            }
-            disabled={disabled}
-            data-testid="read-oauth-clients-toggle"
-          />
-        </div>
-
-        {oauthClientsValue.enabled && (
-          <div className="space-y-3 border-t pt-3">
-            <div className="space-y-2">
-              <Label htmlFor="read-oauth-clients-scope">Client access</Label>
-              <select
-                id="read-oauth-clients-scope"
-                value={oauthClientsValue.scope}
-                onChange={(event) =>
-                  onOAuthClientsChange({
-                    ...oauthClientsValue,
-                    scope: event.target.value as "all" | "selected",
-                  })
-                }
-                disabled={disabled}
-                data-testid="read-oauth-clients-scope"
-                className="border-input bg-background h-9 w-full rounded-md border px-3 text-sm"
-              >
-                <option value="all">All OAuth clients</option>
-                <option value="selected">Selected OAuth clients</option>
-              </select>
-            </div>
-
-            {oauthClientsValue.scope === "selected" && (
-              <div className="space-y-2">
-                <Label>OAuth clients</Label>
-                <DropdownMenu>
-                  <DropdownMenuTrigger
-                    disabled={disabled || clients.length === 0}
-                    render={
-                      <Button
-                        type="button"
-                        variant="outline"
-                        className="w-full justify-start"
-                        data-testid="read-oauth-clients-picker"
-                      >
-                        <ListFilter className="size-4" />
-                        {oauthClientsValue.clientIds.length > 0
-                          ? `${oauthClientsValue.clientIds.length} selected`
-                          : "Select OAuth clients"}
-                      </Button>
-                    }
-                  />
-                  <DropdownMenuContent className="min-w-64">
-                    <DropdownMenuGroup>
-                      <DropdownMenuLabel>
-                        Allowed OAuth clients
-                      </DropdownMenuLabel>
-                      {clients.map((client) => (
-                        <DropdownMenuCheckboxItem
-                          key={client.id}
-                          checked={oauthClientsValue.clientIds.includes(
-                            client.id,
-                          )}
-                          onCheckedChange={(checked) =>
-                            setClientSelected(client.id, checked)
-                          }
-                          data-testid={`read-oauth-client-option-${client.id}`}
-                        >
-                          <span className="truncate">{client.name}</span>
-                        </DropdownMenuCheckboxItem>
-                      ))}
-                    </DropdownMenuGroup>
-                  </DropdownMenuContent>
-                </DropdownMenu>
-                {clients.length === 0 ? (
-                  <p className="text-xs text-muted-foreground">
-                    No OAuth clients are available.
-                  </p>
-                ) : selectedClientNames.length > 0 ? (
-                  <p className="text-xs text-muted-foreground">
-                    {selectedClientNames.join(", ")}
-                  </p>
-                ) : (
-                  <p className="text-xs text-destructive">
-                    Select at least one OAuth client.
-                  </p>
-                )}
-              </div>
-            )}
-          </div>
+    <Card sx={{ p: 3 }} data-testid="admin-api-permissions">
+      <Stack spacing={2.5}>
+        <Box>
+          <Typography variant="h6">Admin API Permissions</Typography>
+          <Typography variant="body2" color="text.secondary">
+            Choose what this user can read through the admin APIs.
+          </Typography>
+        </Box>
+        <Autocomplete
+          multiple
+          disableCloseOnSelect
+          disabled={pending}
+          options={options}
+          value={selected}
+          getOptionLabel={(p) => p.title}
+          filterOptions={(items, { inputValue }) =>
+            items.filter((p) =>
+              (p.title + " " + p.key + " " + p.description)
+                .toLowerCase()
+                .includes(inputValue.trim().toLowerCase()),
+            )
+          }
+          onChange={(_, next) => {
+            setFeedback(undefined);
+            setAccess({ ...access, enabled: next.includes(oauth) });
+            setReadUsers(next.includes(users));
+          }}
+          renderOption={({ key, ...props }, p, { selected }) => (
+            <li key={key} {...props}>
+              <Checkbox checked={selected} tabIndex={-1} />
+              <Box>
+                <Typography variant="body2" sx={{ fontWeight: 600 }}>
+                  {p.title}
+                </Typography>
+                <Typography variant="caption" color="text.secondary">
+                  {p.description}
+                </Typography>
+              </Box>
+            </li>
+          )}
+          renderInput={(params) => (
+            <TextField {...params} label="API permissions" />
+          )}
+        />
+        {access.enabled && (
+          <TextField
+            select
+            label="Client access"
+            disabled={pending}
+            value={access.scope}
+            slotProps={{
+              select: { native: true },
+              htmlInput: { "data-testid": "read-oauth-clients-scope" },
+            }}
+            onChange={(e) => {
+              setFeedback(undefined);
+              setAccess({
+                ...access,
+                scope: e.target.value === "all" ? "all" : "selected",
+              });
+            }}
+          >
+            <option value="selected">Selected OAuth clients</option>
+            <option value="all">All OAuth clients</option>
+          </TextField>
         )}
-      </div>
-
-      <div className="space-y-3 rounded-lg border p-3">
-        <div className="flex items-start justify-between gap-4">
-          <div className="space-y-1">
-            <Label htmlFor="read-users-permission">
-              {READ_USERS_PERMISSION.title}
-            </Label>
-            <p className="text-xs text-muted-foreground">
-              {READ_USERS_PERMISSION.description}
-            </p>
-            <code className="block text-xs text-muted-foreground">
-              {READ_USERS_PERMISSION.key}
-            </code>
-          </div>
-          <Switch
-            id="read-users-permission"
-            checked={readUsersEnabled}
-            onCheckedChange={onReadUsersChange}
-            disabled={disabled}
-            data-testid="read-users-toggle"
+        {scoped && (
+          <Autocomplete
+            multiple
+            disableCloseOnSelect
+            disabled={pending}
+            options={clients.map((c) => c.id)}
+            value={access.clientIds}
+            getOptionLabel={(id) => byId.get(id)?.name ?? id}
+            getOptionKey={(id) => id}
+            filterOptions={(ids, { inputValue }) =>
+              ids.filter((id) =>
+                (id + " " + byId.get(id)?.name)
+                  .toLowerCase()
+                  .includes(inputValue.trim().toLowerCase()),
+              )
+            }
+            onChange={(_, clientIds) => {
+              setFeedback(undefined);
+              setAccess({ ...access, clientIds });
+            }}
+            renderOption={({ key, ...props }, id, { selected }) => (
+              <li
+                key={key}
+                {...props}
+                data-testid={"read-oauth-client-option-" + id}
+              >
+                <Checkbox checked={selected} tabIndex={-1} />
+                {byId.get(id)?.name}{" "}
+                <Typography
+                  variant="caption"
+                  color="text.secondary"
+                  sx={{ ml: 1, overflowWrap: "anywhere" }}
+                >
+                  {id}
+                </Typography>
+              </li>
+            )}
+            renderInput={(params) => (
+              <TextField
+                {...params}
+                label="OAuth clients"
+                error={invalid}
+                helperText={
+                  invalid ? "Select at least one OAuth client." : undefined
+                }
+              />
+            )}
           />
-        </div>
-      </div>
-    </div>
+        )}
+        {feedback && (
+          <Alert severity={feedback.success ? "success" : "error"}>
+            {feedback.message}
+          </Alert>
+        )}
+        <Box>
+          <Button disabled={invalid || pending} onClick={save}>
+            {pending ? "Saving…" : "Save permissions"}
+          </Button>
+        </Box>
+      </Stack>
+    </Card>
   );
 }
