@@ -5,7 +5,7 @@ import {
   ChevronsLeft,
   ChevronsRight,
 } from "lucide-react";
-import { Button } from "@/components/ui/button";
+import { IconButton } from "@mui/material";
 import type { Pagination } from "@/lib/admin/pagination";
 
 interface PaginationControlsProps {
@@ -48,7 +48,7 @@ export function PaginationControls({
 
   return (
     <div
-      className="flex items-center justify-between pt-4"
+      className="flex flex-wrap gap-2 items-center justify-between"
       data-testid="pagination-controls"
     >
       <div className="text-sm text-muted-foreground">
@@ -112,21 +112,15 @@ function PageLink({
   children: React.ReactNode;
 }) {
   return (
-    <Link
+    <IconButton
+      component={Link}
       href={href}
-      aria-disabled={!enabled}
-      tabIndex={enabled ? 0 : -1}
-      className={!enabled ? "pointer-events-none" : ""}
+      disabled={!enabled}
+      data-testid={testId}
+      aria-label={label}
+      size="small"
     >
-      <Button
-        variant="outline"
-        size="sm"
-        disabled={!enabled}
-        data-testid={testId}
-        aria-label={label}
-      >
-        {children}
-      </Button>
-    </Link>
+      {children}
+    </IconButton>
   );
 }

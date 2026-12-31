@@ -32,7 +32,6 @@ async function createAdminApiUser(
     | { scope: "none" },
 ) {
   await page.goto("/admin/dashboard/users");
-  await page.getByTestId("user-actions-button").click();
   await page.getByTestId("create-user-button").click();
 
   await expect(page.getByTestId("user-sheet")).toBeVisible();
@@ -42,28 +41,36 @@ async function createAdminApiUser(
     .getByTestId("user-displayname-input")
     .fill(`OAuth API ${permission.scope} user`);
 
-  if (permission.scope !== "none") {
-    await page.getByTestId("read-oauth-clients-toggle").click();
-
-    if (permission.scope === "selected") {
-      await page
-        .getByTestId("read-oauth-clients-scope")
-        .selectOption("selected");
-
-      for (const clientId of permission.clientIds) {
-        const option = page.getByTestId(
-          `read-oauth-client-option-${clientId}`,
-        );
-        if (!(await option.isVisible())) {
-          await page.getByTestId("read-oauth-clients-picker").click();
-        }
-        await option.click();
-      }
-    }
-  }
-
   await page.getByTestId("user-submit-button").click();
-  await expect(page.getByTestId("user-sheet")).not.toBeVisible();
+  await expect(page.getByTestId("admin-api-permissions")).toBeVisible();
+  if (permission.scope === "none") return;
+  const picker = page.getByRole("combobox", { name: "API permissions" });
+  await picker.fill("oauth");
+  await page.getByRole("option", { name: /Read OAuth clients/ }).click();
+  await picker.press("Escape");
+  if (permission.scope === "selected") {
+    await page.getByLabel("Client access").selectOption("selected");
+    const clients = page.getByRole("combobox", {
+      name: "OAuth clients",
+      exact: true,
+    });
+    for (const id of permission.clientIds) {
+      await clients.fill(id);
+      await page.getByTestId("read-oauth-client-option-" + id).click();
+    }
+    await clients.press("Escape");
+  }
+  await page.getByRole("button", { name: "Save permissions" }).click();
+  await expect(page.getByText("Permissions saved")).toBeVisible();
+  await page.reload();
+  await expect(
+    page.getByText("Read OAuth clients", { exact: true }),
+  ).toBeVisible();
+  if (permission.scope === "selected") {
+    await expect(
+      page.getByTestId("admin-api-permissions").getByText(/^Granted Project/),
+    ).toHaveCount(permission.clientIds.length);
+  }
 }
 
 async function issueAccessToken(
@@ -184,11 +191,7 @@ test.describe("OAuth client admin API permissions", () => {
   test("read:oauth_clients:all can list every OAuth client", async ({
     request,
   }) => {
-    const accessToken = await issueAccessToken(
-      request,
-      tokenClientId,
-      allUser,
-    );
+    const accessToken = await issueAccessToken(request, tokenClientId, allUser);
     const response = await listOAuthClients(request, accessToken);
 
     expect(response.status()).toBe(200);

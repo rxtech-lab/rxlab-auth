@@ -1,44 +1,50 @@
 "use client";
-
+import { TextField, IconButton, InputAdornment } from "@mui/material";
 import { Search, X, Loader2 } from "lucide-react";
-import { Input } from "@/components/ui/input";
-import { Button } from "@/components/ui/button";
-
-interface UserSearchProps {
+export function UserSearch({
+  value,
+  onChange,
+  isSearching,
+}: {
   value: string;
-  onChange: (value: string) => void;
+  onChange: (s: string) => void;
   isSearching?: boolean;
-}
-
-export function UserSearch({ value, onChange, isSearching }: UserSearchProps) {
+}) {
   return (
-    <div className="relative" data-testid="user-search">
-      <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-      <Input
-        type="search"
-        placeholder="Search by email, username, or name..."
-        value={value}
-        onChange={(e) => onChange(e.target.value)}
-        className="pl-9 pr-9"
-        data-testid="user-search-input"
-      />
-      {isSearching && (
-        <Loader2
-          className="absolute right-3 top-1/2 -translate-y-1/2 h-4 w-4 animate-spin text-muted-foreground"
-          data-testid="user-search-loading"
-        />
-      )}
-      {!isSearching && value && (
-        <Button
-          variant="ghost"
-          size="icon"
-          className="absolute right-1 top-1/2 -translate-y-1/2 h-7 w-7"
-          onClick={() => onChange("")}
-          data-testid="user-search-clear"
-        >
-          <X className="h-4 w-4" />
-        </Button>
-      )}
-    </div>
+    <TextField
+      data-testid="user-search"
+      placeholder="Search by email, username, or name..."
+      value={value}
+      onChange={(e) => onChange(e.target.value)}
+      sx={{ maxWidth: 480, mr: 2 }}
+      slotProps={{
+        htmlInput: {
+          "aria-label": "Search users",
+          "data-testid": "user-search-input",
+        },
+        input: {
+          startAdornment: (
+            <InputAdornment position="start">
+              <Search size={18} />
+            </InputAdornment>
+          ),
+          endAdornment: isSearching ? (
+            <Loader2
+              size={16}
+              className="animate-spin"
+              data-testid="user-search-loading"
+            />
+          ) : value ? (
+            <IconButton
+              aria-label="Clear search"
+              data-testid="user-search-clear"
+              onClick={() => onChange("")}
+            >
+              <X size={16} />
+            </IconButton>
+          ) : null,
+        },
+      }}
+    />
   );
 }

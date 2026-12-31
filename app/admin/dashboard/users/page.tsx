@@ -1,10 +1,10 @@
 import { redirect } from "next/navigation";
 import { db } from "@/lib/db";
-import { oauthClients, oauthClientRoles, users } from "@/lib/db/schema";
-import { asc, count, desc, ilike, or } from "drizzle-orm";
+import { users } from "@/lib/db/schema";
+import { count, desc, ilike, or } from "drizzle-orm";
 import { PageHeader } from "@/components/dashboard";
 import { UserList } from "@/components/admin/user-list";
-import type { UserRoleOptionApp } from "@/components/admin/user-role-assignments";
+import { requireAdmin } from "@/lib/auth/session";
 import {
   buildQueryString,
   parsePageParam,
@@ -23,6 +23,7 @@ export default async function UsersPage({
 }: {
   searchParams: Promise<{ page?: string; q?: string }>;
 }) {
+  await requireAdmin();
   const params = await searchParams;
   const search = params.q?.trim() ?? "";
   const requestedPage = parsePageParam(params.page);
@@ -59,47 +60,20 @@ export default async function UsersPage({
   }
 
   const userList = await db
-    .select()
+    .select({
+      id: users.id,
+      email: users.email,
+      emailVerified: users.emailVerified,
+      username: users.username,
+      displayName: users.displayName,
+      createdAt: users.createdAt,
+      deletionScheduledAt: users.deletionScheduledAt,
+    })
     .from(users)
     .where(searchCondition)
     .orderBy(desc(users.createdAt), desc(users.id))
     .limit(pagination.pageSize)
     .offset(pagination.offset);
-
-  const clients = await db
-    .select({
-      id: oauthClients.id,
-      name: oauthClients.name,
-    })
-    .from(oauthClients)
-    .orderBy(asc(oauthClients.name));
-
-  const roles = await db
-    .select({
-      id: oauthClientRoles.id,
-      clientId: oauthClientRoles.clientId,
-      key: oauthClientRoles.key,
-      name: oauthClientRoles.name,
-    })
-    .from(oauthClientRoles)
-    .orderBy(asc(oauthClientRoles.name));
-
-  const rolesByClient = new Map<string, UserRoleOptionApp["roles"]>();
-  for (const role of roles) {
-    const clientRoles = rolesByClient.get(role.clientId) ?? [];
-    clientRoles.push({
-      id: role.id,
-      key: role.key,
-      name: role.name,
-    });
-    rolesByClient.set(role.clientId, clientRoles);
-  }
-
-  const roleOptions: UserRoleOptionApp[] = clients.map((client) => ({
-    id: client.id,
-    name: client.name,
-    roles: rolesByClient.get(client.id) ?? [],
-  }));
 
   // The count in the header is the unfiltered total; the filtered count belongs
   // with the rows it describes.
@@ -114,12 +88,7 @@ export default async function UsersPage({
         description={`${totalUsers} registered ${totalUsers === 1 ? "user" : "users"}`}
       />
 
-      <UserList
-        users={userList}
-        pagination={pagination}
-        search={search}
-        roleOptions={roleOptions}
-      />
+      <UserList users={userList} pagination={pagination} search={search} />
     </div>
   );
 }

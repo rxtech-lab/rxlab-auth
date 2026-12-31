@@ -2,22 +2,15 @@
 
 import { useEffect, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { ChevronDown, Plus, UserPlus } from "lucide-react";
-import { Button } from "@/components/ui/button";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
+import { UserPlus } from "lucide-react";
 import { UserRow } from "@/components/admin/user-row";
 import { UserSearch } from "@/components/admin/user-search";
 import { UserSheet } from "@/components/admin/user-sheet";
 import { PaginationControls } from "@/components/admin/pagination-controls";
 import { useDebounce } from "@/hooks/use-debounce";
 import { buildQueryString, type Pagination } from "@/lib/admin/pagination";
-import type { User } from "@/lib/db/schema";
-import type { UserRoleOptionApp } from "@/components/admin/user-role-assignments";
+import type { User } from "./user-row";
+import { Card, Button } from "@mui/material";
 
 interface UserListProps {
   /** The current page of rows, already filtered and paged by the server. */
@@ -25,7 +18,6 @@ interface UserListProps {
   pagination: Pagination;
   /** The active `?q=` value, so the input can be seeded from the URL. */
   search: string;
-  roleOptions: UserRoleOptionApp[];
 }
 
 /**
@@ -37,12 +29,7 @@ interface UserListProps {
  * second copy of the list to drift out of sync — mutations just ask the server
  * for fresh data.
  */
-export function UserList({
-  users,
-  pagination,
-  search,
-  roleOptions,
-}: UserListProps) {
+export function UserList({ users, pagination, search }: UserListProps) {
   const router = useRouter();
 
   // The input stays local so typing is instant; the URL catches up on a debounce.
@@ -51,7 +38,6 @@ export function UserList({
   const [isNavigating, startNavigation] = useTransition();
 
   const [sheetOpen, setSheetOpen] = useState(false);
-  const [sheetMode, setSheetMode] = useState<"create" | "edit">("create");
   const [editingUser, setEditingUser] = useState<User | undefined>(undefined);
 
   // Re-seed the box when the URL changes underneath us — back/forward buttons,
@@ -70,15 +56,16 @@ export function UserList({
   // run finds them equal. A filter change drops `page`, since the old page
   // number means nothing against a new result set.
   useEffect(() => {
-    if (debouncedSearch === search) return;
+    if (debouncedSearch !== searchQuery || debouncedSearch.trim() === search)
+      return;
 
     startNavigation(() => {
       router.replace(
-        `/admin/dashboard/users${buildQueryString({ q: debouncedSearch })}`,
+        `/admin/dashboard/users${buildQueryString({ q: debouncedSearch.trim() })}`,
         { scroll: false },
       );
     });
-  }, [debouncedSearch, search, router]);
+  }, [debouncedSearch, searchQuery, search, router]);
 
   const hrefForPage = (page: number) =>
     `/admin/dashboard/users${buildQueryString({
@@ -91,13 +78,11 @@ export function UserList({
   const refresh = () => router.refresh();
 
   const handleCreateUser = () => {
-    setSheetMode("create");
     setEditingUser(undefined);
     setSheetOpen(true);
   };
 
   const handleEditUser = (user: User) => {
-    setSheetMode("edit");
     setEditingUser(user);
     setSheetOpen(true);
   };
@@ -111,26 +96,14 @@ export function UserList({
           onChange={setSearchQuery}
           isSearching={isNavigating || searchQuery !== debouncedSearch}
         />
-        <DropdownMenu>
-          <DropdownMenuTrigger
-            render={
-              <Button data-testid="user-actions-button">
-                <Plus className="h-4 w-4 mr-2" />
-                Actions
-                <ChevronDown className="h-4 w-4 ml-2" />
-              </Button>
-            }
-          />
-          <DropdownMenuContent align="end" className={"w-48"}>
-            <DropdownMenuItem
-              onClick={handleCreateUser}
-              data-testid="create-user-button"
-            >
-              <UserPlus className="h-4 w-4 mr-2" />
-              Create User
-            </DropdownMenuItem>
-          </DropdownMenuContent>
-        </DropdownMenu>
+        <Button
+          data-testid="create-user-button"
+          sx={{ whiteSpace: "nowrap" }}
+          onClick={handleCreateUser}
+        >
+          <UserPlus size={17} />
+          Create User
+        </Button>
       </div>
 
       {users.length === 0 ? (
@@ -144,7 +117,7 @@ export function UserList({
       ) : (
         <>
           {/* Table */}
-          <div className="border rounded-lg overflow-hidden">
+          <Card>
             {/* Table header */}
             <div className="hidden sm:grid sm:grid-cols-[1fr_120px_100px_50px] gap-4 px-4 py-3 bg-muted/50 text-sm font-medium text-muted-foreground border-b">
               <div>User</div>
@@ -165,7 +138,7 @@ export function UserList({
                 />
               ))}
             </div>
-          </div>
+          </Card>
 
           <PaginationControls
             pagination={pagination}
@@ -177,11 +150,9 @@ export function UserList({
 
       {/* User Sheet for create/edit */}
       <UserSheet
-        mode={sheetMode}
         user={editingUser}
         open={sheetOpen}
         onOpenChange={setSheetOpen}
-        roleOptions={roleOptions}
         onSuccess={refresh}
       />
     </div>

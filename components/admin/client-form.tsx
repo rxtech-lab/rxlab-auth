@@ -4,10 +4,10 @@ import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { motion } from "framer-motion";
 import { Loader2, Plus, Trash2, Copy, Check } from "lucide-react";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+import { Button, TextField } from "@mui/material";
+
 import { Label } from "@/components/ui/label";
-import { Textarea } from "@/components/ui/textarea";
+
 import { createOAuthClient } from "@/actions/admin/clients/create";
 import { updateOAuthClient } from "@/actions/admin/clients/update";
 import {
@@ -36,14 +36,16 @@ export function ClientForm({ client }: ClientFormProps) {
   const [name, setName] = useState(client?.name || "");
   const [description, setDescription] = useState(client?.description || "");
   const [redirectUris, setRedirectUris] = useState<string[]>(
-    client?.redirectUris || [""]
+    client?.redirectUris || [""],
   );
   const [allowedScopes, setAllowedScopes] = useState<string[]>(
-    client?.allowedScopes || ["openid"]
+    client?.allowedScopes || ["openid"],
   );
-  const [isFirstParty, setIsFirstParty] = useState(client?.isFirstParty || false);
+  const [isFirstParty, setIsFirstParty] = useState(
+    client?.isFirstParty || false,
+  );
   const [clientType, setClientType] = useState<"public" | "confidential">(
-    client?.clientType || "confidential"
+    client?.clientType || "confidential",
   );
   const [error, setError] = useState<string | null>(null);
   const [credentials, setCredentials] = useState<{
@@ -99,7 +101,7 @@ export function ClientForm({ client }: ClientFormProps) {
   const isResourcePartiallySelected = (resourceKey: string) => {
     const resourceScopes = getScopesByResource(resourceKey);
     const selectedCount = resourceScopes.filter((s) =>
-      allowedScopes.includes(s.key)
+      allowedScopes.includes(s.key),
     ).length;
     return selectedCount > 0 && selectedCount < resourceScopes.length;
   };
@@ -126,7 +128,9 @@ export function ClientForm({ client }: ClientFormProps) {
           name,
           description: description || undefined,
           redirectUris: validUris,
-          allowedScopes: allowedScopes as ("openid" | "profile" | "email" | "offline_access")[],
+          allowedScopes: allowedScopes as (
+            "openid" | "profile" | "email" | "offline_access"
+          )[],
           isFirstParty,
         });
         if (result.success) {
@@ -139,7 +143,9 @@ export function ClientForm({ client }: ClientFormProps) {
           name,
           description: description || undefined,
           redirectUris: validUris,
-          allowedScopes: allowedScopes as ("openid" | "profile" | "email" | "offline_access")[],
+          allowedScopes: allowedScopes as (
+            "openid" | "profile" | "email" | "offline_access"
+          )[],
           isFirstParty,
           clientType,
           signInPermission: "all",
@@ -172,7 +178,8 @@ export function ClientForm({ client }: ClientFormProps) {
               This is a public client. No client secret is generated.
             </p>
             <p className="text-sm text-primary/80">
-              You must use PKCE (Proof Key for Code Exchange) for authorization code flow.
+              You must use PKCE (Proof Key for Code Exchange) for authorization
+              code flow.
             </p>
           </div>
         ) : (
@@ -181,7 +188,8 @@ export function ClientForm({ client }: ClientFormProps) {
               Client Created Successfully!
             </h3>
             <p className="text-sm text-green-600/80 dark:text-green-400/80 mb-4">
-              Save these credentials now. The client secret will not be shown again.
+              Save these credentials now. The client secret will not be shown
+              again.
             </p>
           </div>
         )}
@@ -190,11 +198,21 @@ export function ClientForm({ client }: ClientFormProps) {
           <div className="space-y-2">
             <Label>Client ID</Label>
             <div className="flex gap-2">
-              <Input data-testid="client-id-display" value={credentials.clientId} readOnly className="font-mono" />
+              <TextField
+                slotProps={{
+                  htmlInput: {
+                    "data-testid": "client-id-display",
+                    readOnly: true,
+                  },
+                }}
+                value={credentials.clientId}
+                className="font-mono"
+              />
               <Button
                 type="button"
-                variant="outline"
-                size="icon"
+                variant="outlined"
+                size="small"
+                sx={{ minWidth: 40 }}
                 onClick={() => handleCopy(credentials.clientId, "id")}
               >
                 {copied === "id" ? (
@@ -210,17 +228,24 @@ export function ClientForm({ client }: ClientFormProps) {
             <div className="space-y-2">
               <Label>Client Secret</Label>
               <div className="flex gap-2">
-                <Input
-                  data-testid="client-secret-display"
+                <TextField
+                  slotProps={{
+                    htmlInput: {
+                      "data-testid": "client-secret-display",
+                      readOnly: true,
+                    },
+                  }}
                   value={credentials.clientSecret}
-                  readOnly
                   className="font-mono"
                 />
                 <Button
                   type="button"
-                  variant="outline"
-                  size="icon"
-                  onClick={() => handleCopy(credentials.clientSecret!, "secret")}
+                  variant="outlined"
+                  size="small"
+                  sx={{ minWidth: 40 }}
+                  onClick={() =>
+                    handleCopy(credentials.clientSecret!, "secret")
+                  }
                 >
                   {copied === "secret" ? (
                     <Check className="size-4" />
@@ -233,7 +258,10 @@ export function ClientForm({ client }: ClientFormProps) {
           )}
         </div>
 
-        <Button data-testid="done-button" onClick={() => router.push("/admin/dashboard/clients")}>
+        <Button
+          data-testid="done-button"
+          onClick={() => router.push("/admin/dashboard/clients")}
+        >
           Done
         </Button>
       </motion.div>
@@ -257,9 +285,9 @@ export function ClientForm({ client }: ClientFormProps) {
         <p className="text-sm text-muted-foreground">
           Shown on the sign-in screen. Use the name your users recognize.
         </p>
-        <Input
+        <TextField
           id="name"
-          data-testid="client-name"
+          slotProps={{ htmlInput: { "data-testid": "client-name" } }}
           placeholder="My Application"
           value={name}
           onChange={(e) => setName(e.target.value)}
@@ -270,9 +298,11 @@ export function ClientForm({ client }: ClientFormProps) {
 
       <div className="space-y-2">
         <Label htmlFor="description">Description</Label>
-        <Textarea
+        <TextField
+          multiline
+          minRows={3}
           id="description"
-          data-testid="client-description"
+          slotProps={{ htmlInput: { "data-testid": "client-description" } }}
           placeholder="A brief description of your application"
           value={description}
           onChange={(e) => setDescription(e.target.value)}
@@ -300,7 +330,8 @@ export function ClientForm({ client }: ClientFormProps) {
             <div className="flex-1">
               <span className="text-sm font-medium">Confidential Client</span>
               <p className="text-xs text-muted-foreground">
-                Server-side apps that can securely store secrets (requires client_secret)
+                Server-side apps that can securely store secrets (requires
+                client_secret)
               </p>
             </div>
           </label>
@@ -319,7 +350,8 @@ export function ClientForm({ client }: ClientFormProps) {
             <div className="flex-1">
               <span className="text-sm font-medium">Public Client</span>
               <p className="text-xs text-muted-foreground">
-                SPAs, mobile apps that cannot securely store secrets (uses PKCE only)
+                SPAs, mobile apps that cannot securely store secrets (uses PKCE
+                only)
               </p>
             </div>
           </label>
@@ -329,13 +361,16 @@ export function ClientForm({ client }: ClientFormProps) {
       <div className="space-y-2">
         <Label>Redirect URIs *</Label>
         <p className="text-xs text-muted-foreground">
-          URIs where users will be redirected after authorization. Supports * wildcards (e.g. https://*.example.com/callback)
+          URIs where users will be redirected after authorization. Supports *
+          wildcards (e.g. https://*.example.com/callback)
         </p>
         <div className="space-y-2">
           {redirectUris.map((uri, index) => (
             <div key={index} className="flex gap-2">
-              <Input
-                data-testid={`redirect-uri-${index}`}
+              <TextField
+                slotProps={{
+                  htmlInput: { "data-testid": `redirect-uri-${index}` },
+                }}
                 placeholder="https://*.example.com/callback"
                 value={uri}
                 onChange={(e) => handleRedirectUriChange(index, e.target.value)}
@@ -344,8 +379,9 @@ export function ClientForm({ client }: ClientFormProps) {
               {redirectUris.length > 1 && (
                 <Button
                   type="button"
-                  variant="ghost"
-                  size="icon"
+                  variant="text"
+                  size="small"
+                  sx={{ minWidth: 40 }}
                   data-testid={`remove-redirect-uri-${index}`}
                   onClick={() => handleRemoveRedirectUri(index)}
                   disabled={isPending}
@@ -357,8 +393,8 @@ export function ClientForm({ client }: ClientFormProps) {
           ))}
           <Button
             type="button"
-            variant="outline"
-            size="sm"
+            variant="outlined"
+            size="small"
             data-testid="add-redirect-uri"
             onClick={handleAddRedirectUri}
             disabled={isPending}
@@ -397,17 +433,23 @@ export function ClientForm({ client }: ClientFormProps) {
                   <div className="flex items-center gap-2">
                     <span className="text-sm font-medium">{scope.title}</span>
                     {isRequired && (
-                      <span className="text-xs text-muted-foreground">(Required)</span>
+                      <span className="text-xs text-muted-foreground">
+                        (Required)
+                      </span>
                     )}
                   </div>
-                  <p className="text-xs text-muted-foreground">{scope.subtitle}</p>
+                  <p className="text-xs text-muted-foreground">
+                    {scope.subtitle}
+                  </p>
                 </div>
                 <div
                   className={`w-4 h-4 rounded border flex items-center justify-center ${
                     isSelected ? "bg-primary border-primary" : "border-border"
                   }`}
                 >
-                  {isSelected && <Check className="w-3 h-3 text-primary-foreground" />}
+                  {isSelected && (
+                    <Check className="w-3 h-3 text-primary-foreground" />
+                  )}
                 </div>
               </button>
             );
@@ -417,10 +459,15 @@ export function ClientForm({ client }: ClientFormProps) {
           {SCOPE_RESOURCES.map((resource) => {
             const resourceScopes = getScopesByResource(resource.key);
             const isFullySelected = isResourceFullySelected(resource.key);
-            const isPartiallySelected = isResourcePartiallySelected(resource.key);
+            const isPartiallySelected = isResourcePartiallySelected(
+              resource.key,
+            );
 
             return (
-              <div key={resource.key} className="rounded-xl border border-border">
+              <div
+                key={resource.key}
+                className="rounded-xl border border-border"
+              >
                 {/* Resource Header */}
                 <button
                   data-testid={resource.key}
@@ -435,8 +482,12 @@ export function ClientForm({ client }: ClientFormProps) {
                 >
                   <resource.icon className="w-5 h-5 mt-0.5 text-muted-foreground" />
                   <div className="flex-1">
-                    <span className="text-sm font-medium">{resource.title}</span>
-                    <p className="text-xs text-muted-foreground">{resource.subtitle}</p>
+                    <span className="text-sm font-medium">
+                      {resource.title}
+                    </span>
+                    <p className="text-xs text-muted-foreground">
+                      {resource.subtitle}
+                    </p>
                   </div>
                   <div
                     className={`w-4 h-4 rounded border flex items-center justify-center ${
@@ -480,10 +531,14 @@ export function ClientForm({ client }: ClientFormProps) {
                         </div>
                         <div
                           className={`w-4 h-4 rounded border flex items-center justify-center ${
-                            isSelected ? "bg-primary border-primary" : "border-border"
+                            isSelected
+                              ? "bg-primary border-primary"
+                              : "border-border"
                           }`}
                         >
-                          {isSelected && <Check className="w-3 h-3 text-primary-foreground" />}
+                          {isSelected && (
+                            <Check className="w-3 h-3 text-primary-foreground" />
+                          )}
                         </div>
                       </button>
                     );
@@ -513,7 +568,7 @@ export function ClientForm({ client }: ClientFormProps) {
       <div className="flex gap-3">
         <Button
           type="button"
-          variant="outline"
+          variant="outlined"
           data-testid="cancel-button"
           onClick={() => router.back()}
           disabled={isPending}

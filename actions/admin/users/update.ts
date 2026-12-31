@@ -4,7 +4,10 @@ import { db } from "@/lib/db";
 import { users } from "@/lib/db/schema";
 import { requireAdmin } from "@/lib/auth/session";
 import { hashPassword } from "@/lib/auth/password";
-import { updateUserSchema, type UpdateUserInput } from "@/lib/validations/admin";
+import {
+  updateUserSchema,
+  type UpdateUserInput,
+} from "@/lib/validations/admin";
 import { eq, and, not } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import type { User } from "@/lib/db/schema";
@@ -13,12 +16,15 @@ import { findMissingPermissionClientIds } from "@/lib/admin-api/permission-targe
 export interface UpdateUserResult {
   success: boolean;
   error?: string;
-  user?: User;
+  user?: Pick<
+    User,
+    "id" | "email" | "emailVerified" | "username" | "displayName"
+  >;
 }
 
 export async function updateUser(
   userId: string,
-  input: UpdateUserInput
+  input: UpdateUserInput,
 ): Promise<UpdateUserResult> {
   try {
     await requireAdmin();
@@ -41,9 +47,8 @@ export async function updateUser(
     } = parsed.data;
 
     if (adminApiPermissions !== undefined) {
-      const missingClientIds = await findMissingPermissionClientIds(
-        adminApiPermissions,
-      );
+      const missingClientIds =
+        await findMissingPermissionClientIds(adminApiPermissions);
       if (missingClientIds.length > 0) {
         return {
           success: false,
@@ -69,7 +74,7 @@ export async function updateUser(
       const emailTaken = await db.query.users.findFirst({
         where: and(
           eq(users.email, email.toLowerCase()),
-          not(eq(users.id, userId))
+          not(eq(users.id, userId)),
         ),
       });
 
@@ -129,10 +134,18 @@ export async function updateUser(
 
     // Fetch updated user
     const updatedUser = await db.query.users.findFirst({
+      columns: {
+        id: true,
+        email: true,
+        emailVerified: true,
+        username: true,
+        displayName: true,
+      },
       where: eq(users.id, userId),
     });
 
     revalidatePath("/admin/dashboard/users");
+    revalidatePath(`/admin/dashboard/users/${userId}`);
 
     return { success: true, user: updatedUser };
   } catch (error) {
